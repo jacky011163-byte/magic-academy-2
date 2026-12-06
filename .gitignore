@@ -6,3 +6,6 @@ Hongdou_*
 /*.txt
 inbox/
 raw/
+
+# preflight-check 的本機專用檢查字詞（含不可公開的字詞），不進 repo
+.claude/skills/preflight-check/local-patterns.txt
