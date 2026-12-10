@@ -136,10 +136,25 @@ function petPracticeDay(time) {
   return missionDate(new Date(time));
 }
 
+// 2026-12-10 起每個項目各自完成：某一天英文三項（文法、單字、閱讀）或國文四項（形音義、成語應用、白話、文言）
+// 都至少完成一回，就算「完成今天的冒險」。舊版整回完成的紀錄照舊計算。
+function petItemCompletions(subject, tasks) {
+  const days = new Map();
+  for (const c of S.itemRewards?.claims ?? []) {
+    if (c.subject !== subject) continue;
+    const day = String(c.round).slice(0, 10), entry = days.get(day) || {tasks: new Set(), time: c.time};
+    entry.tasks.add(c.task);
+    if (c.time > entry.time) entry.time = c.time;
+    days.set(day, entry);
+  }
+  return [...days.values()].filter(e => tasks.every(t => e.tasks.has(t))).map(e => ({time: e.time}));
+}
+
 function petDailyCompletions() {
   return {
-    english: S.dailyAutoRewards?.claims ?? [],
-    chinese: (S.chinese?.daily40?.claims ?? []).filter(c => c.scope === 'daily' && c.task === 'mixed'),
+    english: [...(S.dailyAutoRewards?.claims ?? []), ...petItemCompletions('english', ['grammar', 'words', 'read'])],
+    chinese: [...(S.chinese?.daily40?.claims ?? []).filter(c => c.scope === 'daily' && c.task === 'mixed'),
+      ...petItemCompletions('chinese', ['sound', 'idiom', 'vern', 'classic'])],
   };
 }
 

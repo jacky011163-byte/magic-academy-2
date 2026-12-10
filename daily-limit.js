@@ -5,7 +5,7 @@
 // 已開始的回合照常做完；不改任何作答紀錄或儲存格式。
 const DAILY_LIMIT_MINUTES = 60;
 const DAILY_LIMIT_GAP_SECONDS = 600;
-const DAILY_LIMIT_ROUND_QUESTIONS = 145; // 英文 85＋國文 60
+const DAILY_LIMIT_ROUND_QUESTIONS = 121; // 英文 65（文法30＋單字30＋閱讀5）＋國文 56（形音義30＋成語20＋閱讀3＋文言3）
 const DAILY_LIMIT_DEFAULT_SECONDS = 11;  // 今天作答太少時，用每題約 11 秒估算
 
 function dailyLimitUsage(day = date()) {
