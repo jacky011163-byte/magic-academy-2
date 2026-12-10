@@ -4,7 +4,7 @@
 // 國文：形音義30題（注音選擇、文字填空選擇、字義選擇）、成語應用20題、白話閱讀1篇3題、文言文1篇3題。
 // 每個項目完成（含訂正）就自動領 5 金幣＋5 寶石，並立刻換上同一項目的新一回；其他項目照舊，可以隨時休息。
 // 作法：題目池每一回（round）裡，每個項目各有自己的 laps 計數；完成後只換這個項目的題目，已作答的紀錄都不動。
-// 每天總作答量上限 60 分鐘（家長 12/3 決定）仍然有效：預估下一回會超過上限時，不產生新的一回，留到明天。
+// 每天 60 分鐘上限已於 2026-12-10 取消（家長決定），完成的項目一律自動出下一回。
 
 const ITEM_EN = [
   ['grammar', '文法', '新單元10題＋舊題回測20題'],
@@ -162,13 +162,6 @@ function itemNextSize(snap, task) {
   if (ITEM_CN.some(([k]) => k === task)) return snap.chineseItems[task].length;
   return snap[task].length;
 }
-function itemLimitAllows(count) {
-  try {
-    const u = dailyLimitUsage();
-    return u.minutes + count * u.pace / 60 <= DAILY_LIMIT_MINUTES;
-  } catch (error) { console.warn('每日時間估算失敗，照常出下一回', error); return true; }
-}
-
 // ---- 獎勵：完成一個項目（含訂正）領 5 金幣＋5 寶石；每個「項目×回」只領一次。
 function itemRewardStore() { return S.itemRewards || (S.itemRewards = {version: 1, claims: []}); }
 function itemGrant(subject, task, round, title) {
@@ -195,7 +188,7 @@ function itemSettle() {
     const all = [...ITEM_EN.map(([k, t]) => ['english', k, t]), ...ITEM_CN.map(([k, t]) => ['chinese', k, t])];
     let changed = false;
     for (const [subject, task, title] of all) {
-      if (!itemResolved(round, task) || round.exhausted?.[task] || round.limited?.[task]) continue;
+      if (!itemResolved(round, task) || round.exhausted?.[task]) continue;
       const granted = itemGrant(subject, task, round, title);
       changed = true;
       let snap = null;
@@ -205,9 +198,6 @@ function itemSettle() {
       if (!snap || !size) {
         (round.exhausted ||= {})[task] = true;
         notes.push('「' + title + '」今天的新題目用完了，明天再來');
-      } else if (!itemLimitAllows(size)) {
-        (round.limited ||= {})[task] = true;
-        notes.push('今天已練習到每天 60 分鐘的上限，「' + title + '」的下一回留到明天');
       } else {
         itemApply(round, task, snap);
         notes.push('「' + title + '」新的一回已準備好');
@@ -265,10 +255,9 @@ function itemHeader(kicker, h1, count) {
     '<strong class="focus-total">' + count + '<small> 項完成</small></strong></div>';
 }
 function itemFootNote(round, tasks) {
-  const stops = tasks.filter(k => round.limited?.[k] || round.exhausted?.[k]);
-  const limited = tasks.some(k => round.limited?.[k]);
+  const stops = tasks.filter(k => round.exhausted?.[k]);
   return '<p class="focus-quiet">每完成一項（含訂正）：' + ITEM_COINS + '金幣＋' + ITEM_GEMS + '寶石，並自動開下一回。可以隨時休息，進度會保存。</p>' +
-    (stops.length ? '<p role="status">' + (limited ? '今天已練習到每天 60 分鐘的上限，剩下的新一回明天再練！' : '這個項目今天的新題目用完了，明天再來。') + '</p>' : '');
+    (stops.length ? '<p role="status">' + '有項目今天的新題目用完了，明天再來。' + '</p>' : '');
 }
 
 const itemLegacyEnglishHub = focusedEnglishHub;
@@ -281,7 +270,7 @@ focusedEnglishHub = function (...args) {
     itemHeader('森林學院 · ' + E(poolDay(day)), '今天的英文冒險', itemTodayClaims('english', round)) +
     '<div class="focus-task-grid">' + ITEM_EN.map(([k, title, desc]) => {
       const max = itemCount(round, k), n = Math.min(max, itemEnglishProgress(round, k)), done = itemResolved(round, k);
-      const stopped = !!(round.limited?.[k] || round.exhausted?.[k]);
+      const stopped = !!(round.exhausted?.[k]);
       const missing = !max;
       return itemCard({title, desc, n, max: max || 1, done: done && stopped || missing, lap: round.laps?.[k] || 0,
         state: missing ? 'blocked' : itemStateOf(done && stopped, n, k === first),
@@ -299,7 +288,7 @@ focusedChineseHub = function (...args) {
     itemHeader('中土世界 · ' + E(poolDay(plan.mission)), '今天的國文冒險', itemTodayClaims('chinese', round)) +
     '<div class="focus-task-grid">' + ITEM_CN.map(([k, title, desc]) => {
       const max = plan.questions[k].length, n = Math.min(max, cn40Count(plan, k)), done = itemChineseResolved(plan, k);
-      const stopped = !!(round.limited?.[k] || round.exhausted?.[k]);
+      const stopped = !!(round.exhausted?.[k]);
       const kind = ITEM_KIND[k], reread = kind && round.rereadReading?.[kind];
       const missing = !max;
       return itemCard({title, desc, n, max: max || 1, done: done && stopped || missing, lap: round.laps?.[k] || 0,
