@@ -1,8 +1,11 @@
 'use strict';
 
+// 每個項目的題量（2026-12-10 家長決定）：英文 文法30、單字30（含新單元單字10）、閱讀1篇5題；
+// 國文 形音義30、成語應用20、白話閱讀1篇3題、文言文1篇3題。每個項目各自完成、各自產生下一回合。
+const POOL_ITEM_SIZES = {grammar:30, words:30, read:5, sound:30, idiom:20, vern:3, classic:3};
 const POOL_QUOTAS = {
-  grammarReview:25, grammarNewUnit:15, words:20, '四季時間詞回測':8, '易混字音回測':8,
-  '文言強化':10, '字形改錯':8, '成語':8, '一般混合':4, '一般補足':4,
+  grammarReview:20, grammarNewUnit:10, words:15, '四季時間詞回測':4, '易混字音回測':10,
+  '文言強化':3, '字形改錯':10, '成語':20, '一般混合':3, '一般補足':4,
 };
 const POOL_KINDS = ['英文閱讀','白話','文言'];
 const POOL_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -446,8 +449,8 @@ function poolMakeSnapshot(key,day) {
     if(!active.length) gaps[kind]=5;
     if(choice?.reread) (rereads||={})[kind]={id:choice.id,title:choice.title,lastRead:choice.lastRead};
   }
-  function pick(category, count, baseline, expanded, maker, kind) {
-    const available=poolItems(pool).filter(q=>poolEntryKind(q)===category&&selector.eligible(q));
+  function pick(category, count, baseline, expanded, maker, kind, only) {
+    const available=poolItems(pool).filter(q=>poolEntryKind(q)===category&&(!only||only(q))&&selector.eligible(q));
     const list=[];
     if(retest) {baseline=baseline.filter(q=>seen(q,kind));expanded=expanded.filter(q=>seen(q,kind));}
     function add(q, relax=0) {
@@ -482,15 +485,15 @@ function poolMakeSnapshot(key,day) {
   }
   const grammarBase=poolBaseGrammar(), activeUnit=latestWeeklyUnit().unit;
   const rawGrammar=EXAM_QUESTIONS.filter(q=>Array.isArray(q.options)&&q.options.includes(q.answer)&&!q.passage);
-  const grammar=retest?pick('grammarReview',40,grammarBase,
+  const grammar=retest?pick('grammarReview',30,grammarBase,
     rawGrammar.map(q=>examQuestion(q,'review')),q=>poolGrammarQuestion(q,pool,'review'),'grammar'):[
-    ...pick('grammarNewUnit',15,grammarBase.filter(q=>q[7]==='new'),
+    ...pick('grammarNewUnit',10,grammarBase.filter(q=>q[7]==='new'),
       rawGrammar.filter(q=>q.unit===activeUnit).map(q=>examQuestion(q,'new')),q=>poolGrammarQuestion(q,pool,'new'),'grammar'),
-    ...pick('grammarReview',25,grammarBase.filter(q=>q[7]!=='new'),
+    ...pick('grammarReview',20,grammarBase.filter(q=>q[7]!=='new'),
       rawGrammar.filter(q=>q.unit!==activeUnit).map(q=>examQuestion(q,'review')),q=>poolGrammarQuestion(q,pool,'review'),'grammar'),
   ];
   const wordItems=new Map(selector.order((pool?.english.words||[]).filter(selector.eligible))
-    .map(item=>[wordKey(item.word),item]).slice(0,20));
+    .map(item=>[wordKey(item.word),item]).slice(0,15));
   const status=vocabularyStatus, reportStatus=reviewWordStatus, examplesFor=wordClozeExamples, wordEvidenceFor=vocabularyEvidence;
   const dateFor=localEventDate;
   const boost=(original,word,mode,events)=>{
@@ -523,7 +526,7 @@ function poolMakeSnapshot(key,day) {
     localEventDate=dateFor;
   }
   const words=[];
-  for(const [scope,count] of retest?[['existing',40]]:[['new',15],['existing',25]]) {
+  for(const [scope,count] of retest?[['existing',30]]:[['new',10],['existing',20]]) {
     const base=wordBase.filter(q=>q[6]===scope);
     const candidates=[...base,...wordExtra[scope]].filter(q=>!retest||seen(q,'words'));
     for(let relax=0;relax<=3&&words.filter(q=>q[6]===scope).length<count;relax++) for(const original of candidates) {
@@ -536,30 +539,55 @@ function poolMakeSnapshot(key,day) {
       words.push(q);
     }
   }
-  gaps.words=Math.max(0,20-words.filter(q=>q[8]?.pool).length);
-  const cnFirst=cn40First, cnHistory=cnFirst();
-  let baseline;
-  try {
-    cn40First=()=>cnHistory;
-    baseline=poolBaseChineseLanguage({questions:{mixed:cn80Select()}},cnHistory,day);
-  } finally {cn40First=cnFirst;}
-  const byCategory=[
-    ['四季時間詞回測',0,8,cn33Questions.filter(cn60SeasonTerms)],
-    ['易混字音回測',8,8,cn80Pool().filter(q=>!cn60SeasonTerms(q)&&cn60IsSound(q))],
-    ['文言強化',16,10,[]],
-    ['字形改錯',26,8,cn80Pool().filter(q=>/字形|改錯字/.test(q.skill))],
-    ['成語',34,8,cn80Pool().filter(q=>/成語/.test(q.skill))],
-    ['一般混合',42,4,[]],
-    ['一般補足',46,4,cn80Pool()],
-  ];
-  const language=byCategory.flatMap(([name,start,count,extra])=>pick(name,count,baseline.slice(start,start+count),extra,
-    q=>poolChineseQuestion(q,pool),'language').map(q=>({...q,dailyCategory:start<26?name:'一般混合'})));
-  const chinese=[...language,...['白話','文言'].flatMap(kind=>passages[kind]?poolChineseReading(passages[kind],kind,evidence,day):[])]
-    .map((q,index)=>cn40QuestionSnapshot(q,'mixed:'+index));
+  gaps.words=Math.max(0,15-words.filter(q=>q[8]?.pool).length);
+  const cnHistory=cn40First();
+  // 國文項目備用題：沿用既有排序（到期回測、上次答錯的先出，其次是做得少的），同考點只留一題。
+  const cnRank=(list,count)=>{
+    const byFamily=Map.groupBy(cnHistory,row=>cn40Family(row.question)), counts=new Map(), families=new Set();
+    for(const row of cnHistory) counts.set(row.question.id,(counts.get(row.question.id)||0)+1);
+    return list.map(q=>{const rows=byFamily.get(cn40Family(q))||[];
+      return {q,due:cn60ReviewWindow(rows,day),miss:rows.at(-1)?.correct===false,seen:counts.get(q.id)||0};})
+      .sort((a,b)=>Number(b.due>0)-Number(a.due>0)||Number(b.miss)-Number(a.miss)||a.seen-b.seen)
+      .filter(({q})=>{const family=cn40Family(q);if(families.has(family)) return false;families.add(family);return true;})
+      .slice(0,count*3).map(({q,due})=>({...q,scheduledProbe:due>0,cn60ReviewWindow:due}));
+  };
+  const cnPool=[...new Map([...cn33Questions,...cn80Pool()].filter(q=>!q.passageId).map(q=>[q.id,q])).values()];
+  const cnSeason=cnPool.filter(cn60SeasonTerms);
+  const cnSound=cnPool.filter(q=>!cn60SeasonTerms(q)&&cn60IsSound(q));
+  const cnShape=cnPool.filter(q=>!cn60SeasonTerms(q)&&!cn60IsSound(q)&&/字形|改錯字/.test(q.skill));
+  const cnMeaning=cnPool.filter(q=>!cn60SeasonTerms(q)&&!cn60IsSound(q)&&/字義|詞義/.test(q.skill));
+  const cnIdiom=cnPool.filter(q=>!cn60SeasonTerms(q)&&!cn60IsSound(q)&&/成語/.test(q.skill));
+  const cnClassical=cn60ClassicalDrills.map(([skill,passage,stem,answer,...other],i)=>({
+    id:'cn60-classical-drill-'+(i+1),group:'shape',concept:'文言語文 · '+skill,skill:'文言'+skill,
+    stem:passage+'\n'+stem,opts:[answer,...other],ans:answer,explain:'在這句裡，正解是「'+answer+'」。',
+    hint:'先圈出所問的字或能看出事件先後的詞。',source:'自編文言短句',origin:'自編',level:0}));
+  const cnTake=(name,count,list,only)=>pick(name,count,cnRank(list,count),[],q=>poolChineseQuestion(q,pool),'language',only);
+  const label=(list,name)=>list.map(q=>({...q,dailyCategory:name}));
+  const isMeaning=q=>/字義|詞義/.test(q.skill)||q.skill?.startsWith('文言');
+  // 形音義 30：字音10（正確注音選擇）、字形10（文字填空選擇）、字義10（含四季時間詞、文言一字多義）
+  const sound=label([
+    ...cnTake('易混字音回測',10,cnSound),
+    ...cnTake('字形改錯',10,cnShape),
+    ...cnTake('四季時間詞回測',4,cnSeason),
+    ...cnTake('文言強化',3,cnClassical),
+    ...cnTake('一般混合',3,cnMeaning,isMeaning),
+  ],'形音義');
+  const idiom=label(cnTake('成語',20,cnIdiom),'成語應用');
+  // 閱讀一篇只出 3 題：優先取弱點考點，其餘依原順序。
+  const readThree=(kind,p)=>{
+    if(!p) return [];
+    const all=poolChineseReading(p,kind,evidence,day), focus=new Set(p.readingFocus||p.focus||[]);
+    const rank=all.map((q,i)=>({q,i,hit:focus.has(q.subSkill)?0:1})).sort((a,b)=>a.hit-b.hit||a.i-b.i).slice(0,POOL_ITEM_SIZES[kind==='白話'?'vern':'classic']);
+    return rank.sort((a,b)=>a.i-b.i).map(x=>x.q);
+  };
+  const snapshotItem=(list,key)=>list.map((q,index)=>cn40QuestionSnapshot(q,key+':'+index));
+  const chineseItems={sound:snapshotItem(sound,'sound'),idiom:snapshotItem(idiom,'idiom'),
+    vern:snapshotItem(readThree('白話',passages['白話']),'vern'),classic:snapshotItem(readThree('文言',passages['文言']),'classic')};
+  const chinese=[...chineseItems.sound,...chineseItems.idiom,...chineseItems.vern,...chineseItems.classic];
   const earlierKeys=new Set(evidence.filter(row=>row.day===day&&row.round&&row.round!==key).map(row=>row.round));
   for(const previous of Object.keys(poolRounds())) if(poolDay(previous)===day&&previous!==key) earlierKeys.add(previous);
   return {key,day,retestDay:retest,roundOfDay:earlierKeys.size+1,created:new Date().toISOString(),poolId:pool?.poolId||null,poolRevision:pool?.revision||null,
-    grammar,words,chinese,passages,uncovered:Object.fromEntries(Object.entries(gaps).filter(([,count])=>count>0)),
+    grammar,words,chinese,chineseItems,passages,laps:{},uncovered:Object.fromEntries(Object.entries(gaps).filter(([,count])=>count>0)),
     missingReading:POOL_KINDS.filter(kind=>!passages[kind]),rereadReading:rereads||{}};
 }
 
@@ -570,7 +598,9 @@ function poolInstallRound(round) {
   c.activeMissionDay=round.key;
   reviewedMissionsEnabled=true;
   cn40Store().plans[round.key+':80']={id:crypto.randomUUID(),mission:round.key,created:round.created,curriculum:30,
-    policy:60,tasks:{},questions:{mixed:round.chinese},shortage:0,poolRound:true};
+    policy:60,itemRound:true,tasks:{},shortage:0,poolRound:true,
+    // mixed 是舊版的欄位（全部國文題合併）：退回舊版時，舊版仍能讀懂這份計畫，存檔不會被擋下。
+    questions:{...structuredClone(round.chineseItems),mixed:structuredClone(round.chinese)}};
   return round;
 }
 
@@ -628,10 +658,12 @@ function poolCurrentComplete() {
   // 家長 12/5 決定：完成今天的英文與國文冒險＝完成每天的練習；加碼是額外的，不影響完成判斷。
   return !!english&&(round&&!round.chinese.length||cn40Complete(cn));
 }
+// 每個項目有自己的「回」（round.laps[task]）：完成後 item-rounds.js 會換上新一回的題目，只算同一回的作答。
 function poolTaskResolved(round,task) {
-  if(task==='read') return !round.passages['英文閱讀']||rewardTaskComplete(round.key,'read');
+  const lap=round.laps?.[task]||0;
+  if(task==='read') return !round.passages['英文閱讀']||missionRecords(round.key).readings.some(r=>(r.lap||0)===lap&&fullReading(r));
   const count=round[task].length;
-  return !count||missionRecords(round.key).sessions.some(a=>a.task===task&&a.complete&&
+  return !count||missionRecords(round.key).sessions.some(a=>a.task===task&&(a.lap||0)===lap&&a.complete&&
     new Set(a.rows.map(row=>row.q)).size===count&&questions(a).every((_,i)=>a.rows.findLast(row=>row.q===i)?.correct===true));
 }
 const poolBeforeTaskDone=taskDone;
