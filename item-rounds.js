@@ -7,9 +7,10 @@
 // 每天 60 分鐘上限已於 2026-12-10 取消（家長決定），完成的項目一律自動出下一回。
 
 const ITEM_EN = [
-  ['grammar', '文法', '新單元10題＋舊題回測20題'],
-  ['words', '單字', '新單元單字10題＋舊字20題'],
-  ['read', '閱讀', '一篇文章5題'],
+  // 2026-12-11 家長定案：一三五、二四六兩種組成穿插（題量在 practice-pool.js 依星期決定）。
+  ['grammar', '文法', '一三五30題、二四六20題：新教材＋到期複習＋偵探題'],
+  ['words', '單字', '補習班新字10題＋到期複習10題＋英檢中級字10題'],
+  ['read', '閱讀', '一篇文章5題（二四六是英檢題型）'],
 ];
 const ITEM_CN = [
   ['sound', '形音義', '注音選擇、文字填空選擇、字義選擇'],
@@ -84,7 +85,8 @@ startTask = function (k) {
   const lap = round.laps?.[k] || 0, a = S.active, reading = initCampaign().reading;
   if (a?.task === k && a.mission === round.key && a.lap === undefined) {
     a.lap = lap;
-    a.lessonTitle = k === 'grammar' ? '文法30題：新單元10＋舊題回測20' : '單字30題：新單元10＋舊字20';
+    a.lessonTitle = k === 'grammar' ? (poolMix2Day(round.day) ? '文法20題：新教材10＋到期複習5＋偵探5' : '文法30題：新教材10＋到期複習10＋偵探10') :
+      '單字30題：補習班新字10＋到期複習10＋英檢中級字10';
   }
   if (k === 'read' && reading && !reading.complete && reading.mission === round.key && reading.lap === undefined) reading.lap = lap;
   save();
