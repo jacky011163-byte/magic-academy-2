@@ -443,6 +443,53 @@ function poolFallbackOk(selector,ref,relax=0) {
   return true;
 }
 
+// 英檢中級字「記得住才加新字」（家長 12/12 決定：單字學多少算多少，記得住最重要）。
+// 門檻都是暫定值，試跑一兩週後依實際答對率再調。
+const POOL_WORD_GATE = {
+  full:10, reduced:5,          // 每天新字：正常 10 個；減量 5 個；暫停 0 個
+  windowDays:7, minAnswers:10, // 看最近 7 天（不含今天）的複習；不到 10 次就不看答對率
+  keep:0.8, pause:0.6,         // 首答答對率 ≥80% 照常；60–79% 減量；<60% 暫停
+  backlogReduce:20, backlogPause:40, // 到期沒複習的字 >20 個減量；>40 個暫停
+};
+function poolWordGate(geptItems, events, day, rule=POOL_WORD_GATE) {
+  const gept=new Set(geptItems.map(it=>wordKey(it.word))), first=new Map(), firstOfDay=new Map();
+  for(const e of events) {
+    const key=wordKey(e.word||'');
+    if(!gept.has(key)||!poolDate(e.day)) continue;
+    if(!first.has(key)||e.day<first.get(key)) first.set(key,e.day);
+  }
+  // 答對率：學過的字在「學的那天之後」再遇到時，每字每天只算第一次作答；看提示或教學後答對不算對。
+  const since=poolOffset(day,-rule.windowDays);
+  for(const e of events) {
+    const key=wordKey(e.word||'');
+    if(!first.has(key)||e.day<=first.get(key)||e.day>=day||e.day<since) continue;
+    const slot=key+'|'+e.day;
+    if(!firstOfDay.has(slot)||e.time<firstOfDay.get(slot).time) firstOfDay.set(slot,e);
+  }
+  const answers=[...firstOfDay.values()], correct=answers.filter(e=>e.correct===true&&e.help==='none'&&e.teaching!==true).length;
+  const accuracy=answers.length>=rule.minAnswers?correct/answers.length:null;
+  // 積欠：今天以前學過、現在已到期（或答錯待回測）的字。
+  const backlog=[...first].filter(([key,d])=>d<day&&reviewWordModes.some(mode=>{
+    const word=geptItems.find(it=>wordKey(it.word)===key)?.word||key;
+    return events.some(e=>wordKey(e.word||'')===key&&e.mode===mode)&&reviewWordStatus(word,mode,events).priority<0;
+  })).length;
+  const byAccuracy=accuracy===null||accuracy>=rule.keep?rule.full:accuracy>=rule.pause?rule.reduced:0;
+  const byBacklog=backlog>rule.backlogPause?0:backlog>rule.backlogReduce?rule.reduced:rule.full;
+  const limit=Math.min(byAccuracy,byBacklog);
+  const reasons=[];
+  if(byAccuracy<rule.full) reasons.push('最近 '+rule.windowDays+' 天複習首答答對 '+correct+'/'+answers.length+'（'+Math.round(accuracy*100)+'%）');
+  if(byBacklog<rule.full) reasons.push(backlog+' 個學過的字到期還沒複習');
+  // 每天的額度：同一天做第 2 回以後，新字不再另外加，多出來的位置都給複習。
+  const introduced=[...first.values()].filter(d=>d===day).length;
+  return {limit,today:Math.max(0,limit-introduced),introduced,accuracy,answers:answers.length,correct,backlog,reasons};
+}
+function poolWordGateLine(gate, audience='child') {
+  if(!gate||gate.limit>=POOL_WORD_GATE.full) return '';
+  if(audience==='child') return gate.limit?'今天英檢單字新字先學 '+gate.limit+' 個，空出來的位置複習學過的字。記得住比學得多重要！':
+    '今天英檢單字先不加新字，全部用來複習學過的字。舊字記住了，新字就會回來。';
+  return '英檢中級新字今天'+(gate.limit?'減為 '+gate.limit+' 個':'暫停')+'：'+gate.reasons.join('；')+'（門檻為暫定值）';
+}
+
 function poolMakeSnapshot(key,day) {
   const pool=S.practicePool, selector=poolSelector(pool,day,key);
   const {evidence}=selector.history;
@@ -522,11 +569,11 @@ function poolMakeSnapshot(key,day) {
   };
   let wordBase;
   const wordExtra={};
-  // 英檢中級字：照單字分組表的每日順序，每回取還沒練過的前 10 個；練過的字併入到期複習的字庫。
+  // 英檢中級字：照單字分組表的每日順序，每天取還沒練過的前 10 個（記不住時減量或暫停，見 poolWordGate）；練過的字併入到期複習的字庫。
   const geptItems=(pool?.english.words||[]).filter(it=>poolGeptWord(it)&&poolVerified(it)&&it.earliestDate<=day&&
     !pool.retired.some(r=>r.itemId===it.itemId))
     .sort((a,b)=>a.earliestDate.localeCompare(b.earliestDate)||a.priority-b.priority||a.itemId.localeCompare(b.itemId));
-  let geptNew=[];
+  let geptNew=[], wordGate=null;
   try {
     localEventDate=poolActualDay;
     const examples=new Map(examplesFor()), wordEvidence=wordEvidenceFor();
@@ -535,11 +582,13 @@ function poolMakeSnapshot(key,day) {
     const seenWords=new Set(wordEvidence.map(e=>wordKey(e.word||'')));
     const geptBank=geptItems.map(it=>[it.word,it.gloss]);
     const geptSeen=geptBank.filter(w=>seenWords.has(wordKey(w[0])));
-    geptNew=retest?[]:geptItems.filter(it=>!seenWords.has(wordKey(it.word))).slice(0,10);
     wordClozeExamples=()=>examples;
     vocabularyEvidence=()=>wordEvidence;
     vocabularyStatus=(word,mode,events)=>boost(status,word,mode,events);
     reviewWordStatus=(word,mode,events)=>boost(reportStatus,word,mode,events);
+    // 記得住才加新字（家長 12/12 決定）：學過的英檢中級字到期複習答不好、或積太多沒複習時，新字先減量或暫停。
+    wordGate=poolWordGate(geptItems,wordEvidence,day);
+    geptNew=retest?[]:geptItems.filter(it=>!seenWords.has(wordKey(it.word))).slice(0,wordGate.today);
     wordBase=poolBaseWords();
     for(const scope of ['new','existing']) {
       const bank=scope==='new'?libraryWords('new'):[...libraryWords(),...geptSeen], modes=scope==='new'?newWordModes:reviewWordModes;
@@ -566,7 +615,7 @@ function poolMakeSnapshot(key,day) {
     localEventDate=dateFor;
   }
   const words=[];
-  // 單字：補習班新字 10＋到期複習 10＋英檢中級字 10；英檢中級字不夠時，到期複習補足 30。
+  // 單字：補習班新字 10＋到期複習 10＋英檢中級字 10；英檢中級字不夠或減量時，到期複習補足 30。
   const geptQs=(wordExtra.gept||[]).slice(0,10);
   for(const q of geptQs) {selector.add(poolQuestionRef(q,'words'));words.push(q);}
   for(const [scope,count] of retest?[['existing',30]]:[['new',10],['existing',20-geptQs.length]]) {
@@ -630,7 +679,7 @@ function poolMakeSnapshot(key,day) {
   const earlierKeys=new Set(evidence.filter(row=>row.day===day&&row.round&&row.round!==key).map(row=>row.round));
   for(const previous of Object.keys(poolRounds())) if(poolDay(previous)===day&&previous!==key) earlierKeys.add(previous);
   return {key,day,retestDay:retest,roundOfDay:earlierKeys.size+1,created:new Date().toISOString(),poolId:pool?.poolId||null,poolRevision:pool?.revision||null,
-    grammar,words,chinese,chineseItems,passages,laps:{},uncovered:Object.fromEntries(Object.entries(gaps).filter(([,count])=>count>0)),
+    grammar,words,chinese,chineseItems,passages,laps:{},wordGate,uncovered:Object.fromEntries(Object.entries(gaps).filter(([,count])=>count>0)),
     missingReading:POOL_KINDS.filter(kind=>!passages[kind]),rereadReading:rereads||{}};
 }
 
@@ -932,6 +981,7 @@ focusedParentEnglish=function(...args) {
   const status=practicePoolStatus();
   $('#app').insertAdjacentHTML('afterbegin','<section class="panel" aria-label="多日題目池"><h2>多日題目池</h2>'+
     practicePoolSummary(status).map(line=>'<p>'+E(line)+'</p>').join('')+
+    (poolWordGateLine(poolRound(missionDate())?.wordGate,'parent')?'<p role="status">'+E(poolWordGateLine(poolRound(missionDate()).wordGate,'parent'))+'</p>':'')+
     '<p class="muted">題目池由每晚交接自動更新進網站，家長不用匯入。</p>'+
     '<details><summary>今天各回題目池使用情形</summary>'+status.rounds.map(round=>
       '<p>'+E(round.roundKey)+' · '+E(round.poolItems.join('、')||'未使用題目池')+'</p>').join('')+'</details></section>');
@@ -952,6 +1002,7 @@ focusedEnglishHub=function(...args) {
   const reread=round?.rereadReading?.['英文閱讀'];
   return html+(available<expected?'<p role="status">本回可練 '+available+'／'+expected+' 題。題目池未覆蓋。'+
     (round.missingReading.includes('英文閱讀')?'閱讀斷炊：缺新英文篇章。':'')+'</p>':'')+
+    (poolWordGateLine(round?.wordGate)?'<p role="status" class="word-gate">'+E(poolWordGateLine(round.wordGate))+'</p>':'')+
     (reread?'<p role="status">今天的英文閱讀是已讀再練：《'+E(reread.title||reread.id)+'》（上次 '+E(reread.lastRead)+'）。</p>':'')+poolCompletionLine();
 };
 const poolBeforeChineseHub=focusedChineseHub;
@@ -967,7 +1018,8 @@ focusedChineseHub=function(...args) {
 const poolBeforeReport=parentReport;
 parentReport=function(...args) {
   const report=poolBeforeReport(...args), status=practicePoolStatus(report.date);
-  report.text=practicePoolSummary(status).join('\n')+'\n\n'+report.text+'\n【逐回列表與題目池使用情形】\n'+
+  const gateLine=poolWordGateLine(Object.values(poolRounds()).filter(r=>r.day===report.date&&r.wordGate).at(-1)?.wordGate,'parent');
+  report.text=practicePoolSummary(status).concat(gateLine?[gateLine]:[]).join('\n')+'\n\n'+report.text+'\n【逐回列表與題目池使用情形】\n'+
     status.rounds.map(r=>JSON.stringify({...r,poolNote:r.uncovered&&Object.keys(r.uncovered).length?'題目池未覆蓋':null})).join('\n');
   return report;
 };

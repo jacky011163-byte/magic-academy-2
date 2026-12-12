@@ -143,6 +143,7 @@ function itemApply(round, task, snap) {
   round.laps[task] = (round.laps[task] || 0) + 1;
   if (task === 'grammar' || task === 'words') {
     round[task] = snap[task];
+    if (task === 'words') round.wordGate = snap.wordGate || null;
     return;
   }
   const kind = ITEM_KIND[task];
@@ -277,7 +278,8 @@ focusedEnglishHub = function (...args) {
       return itemCard({title, desc, n, max: max || 1, done: done && stopped || missing, lap: round.laps?.[k] || 0,
         state: missing ? 'blocked' : itemStateOf(done && stopped, n, k === first),
         action: "startTask('" + k + "')",
-        note: k === 'read' && reread ? '已讀再練：《' + E(reread.title || reread.id) + '》（上次 ' + E(reread.lastRead) + '）' : missing ? '目前沒有可出的新文章' : ''});
+        note: k === 'read' && reread ? '已讀再練：《' + E(reread.title || reread.id) + '》（上次 ' + E(reread.lastRead) + '）' : missing ? '目前沒有可出的新文章' :
+          k === 'words' && typeof poolWordGateLine === 'function' ? E(poolWordGateLine(round.wordGate)) : ''});
     }).join('') + '</div>' + itemFootNote(round, ITEM_EN.map(([k]) => k)) + '</section>';
 };
 
