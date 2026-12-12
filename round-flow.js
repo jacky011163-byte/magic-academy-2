@@ -19,7 +19,6 @@ function roundFlowPanel(task, lap) {
       '<p>今天的新題目用完了，明天再來。</p>' + btn('回今天的英文冒險', "page('daily')") + '</section>';
   }
   return '<section class="panel round-next" aria-label="下一回"><h2>✓ ' + title + '第 ' + (lap + 1) + ' 回完成！' + reward + '</h2>' +
-    '<p>' + title + '第 ' + (now + 1) + ' 回已經準備好了。可以接著做，也可以先休息。</p>' +
     '<div class="actions">' + btn('開始' + title + '第 ' + (now + 1) + ' 回 →', "startTask('" + task + "')", 'primary') +
     btn('回今天的英文冒險', "page('daily')") + '</div></section>';
 }
@@ -50,8 +49,8 @@ quest = function (...args) {
   const keep = [...document.querySelectorAll('#app .quest .actions button')].find(b => (b.getAttribute('onclick') || '').includes("page('map')"));
   if (keep && !document.querySelector('#app .autosave-note')) {
     const done = new Set(a.rows.map(r => r.q)).size, total = questions(a).length;
-    keep.closest('.actions').insertAdjacentHTML('afterend', '<p class="autosave-note muted" role="status">✓ 每答一題就自動儲存（已做 ' +
-      done + '／' + total + ' 題）。可以隨時離開，下次從這一題接著做；沒做完的部分，家長分析會照實際作答的題數記錄。</p>');
+    keep.closest('.actions').insertAdjacentHTML('afterend', '<p class="autosave-note muted" role="status">✓ 已自動儲存 ' +
+      done + '／' + total + '</p>');
   }
   return out;
 };

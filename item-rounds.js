@@ -8,9 +8,9 @@
 
 const ITEM_EN = [
   // 2026-12-11 家長定案：一三五、二四六兩種組成穿插（題量在 practice-pool.js 依星期決定）。
-  ['grammar', '文法', '20題：新教材10＋到期複習5＋偵探5'],
-  ['words', '單字', '補習班新字10題＋到期複習10題＋英檢中級字10題'],
-  ['read', '閱讀', '一篇文章5題（二四六是英檢題型）'],
+  ['grammar', '文法', '20題'],
+  ['words', '單字', '30題'],
+  ['read', '閱讀', '一篇文章'],
 ];
 const ITEM_CN = [
   ['sound', '形音義', '注音選擇、文字填空選擇、字義選擇'],
@@ -85,8 +85,7 @@ startTask = function (k) {
   const lap = round.laps?.[k] || 0, a = S.active, reading = initCampaign().reading;
   if (a?.task === k && a.mission === round.key && a.lap === undefined) {
     a.lap = lap;
-    a.lessonTitle = k === 'grammar' ? '文法20題：新教材10＋到期複習5＋偵探5' :
-      '單字30題：補習班新字10＋到期複習10＋英檢中級字10';
+    a.lessonTitle = k === 'grammar' ? '文法20題' : '單字30題';
   }
   if (k === 'read' && reading && !reading.complete && reading.mission === round.key && reading.lap === undefined) reading.lap = lap;
   save();
@@ -259,7 +258,7 @@ function itemHeader(kicker, h1, count) {
 }
 function itemFootNote(round, tasks) {
   const stops = tasks.filter(k => round.exhausted?.[k]);
-  return '<p class="focus-quiet">每完成一項（含訂正）：' + ITEM_COINS + '金幣＋' + ITEM_GEMS + '寶石，並自動開下一回。可以隨時休息，進度會保存。</p>' +
+  return '<p class="focus-quiet">每完成一項：' + ITEM_COINS + '金幣＋' + ITEM_GEMS + '寶石</p>' +
     (stops.length ? '<p role="status">' + '有項目今天的新題目用完了，明天再來。' + '</p>' : '');
 }
 

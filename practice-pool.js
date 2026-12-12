@@ -485,8 +485,7 @@ function poolWordGate(geptItems, events, day, rule=POOL_WORD_GATE) {
 }
 function poolWordGateLine(gate, audience='child') {
   if(!gate||gate.limit>=POOL_WORD_GATE.full) return '';
-  if(audience==='child') return gate.limit?'今天英檢單字新字先學 '+gate.limit+' 個，空出來的位置複習學過的字。記得住比學得多重要！':
-    '今天英檢單字先不加新字，全部用來複習學過的字。舊字記住了，新字就會回來。';
+  if(audience==='child') return gate.limit?'今天新字 '+gate.limit+' 個，其餘複習':'今天先複習學過的字';
   return '英檢中級新字今天'+(gate.limit?'減為 '+gate.limit+' 個':'暫停')+'：'+gate.reasons.join('；')+'（門檻為暫定值）';
 }
 

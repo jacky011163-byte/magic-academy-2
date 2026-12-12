@@ -142,15 +142,15 @@ function vocabPlacementPanel() {
         ' 個，抽 40 字推算，可能差上下 ' + sum.margin + ' 個）。</p>' +
       '<p>' + (sum.partsWeak.length ? '字首字尾還要學：' + sum.partsWeak.map(E).join('、') : '15 個字首字尾第一次就全部答對。') + '</p>' +
       (sum.partsKnown.length ? '<p class="focus-quiet">已經會用：' + sum.partsKnown.map(E).join('、') + '</p>' : '') +
-      '<p class="focus-quiet">這份結果是讓我們知道哪裡有問題、該加強什麼。結果會留在練習紀錄裡，家長匯出紀錄時一起附上，就能依結果調整之後的單字重點。</p></section>';
+      '</section>';
   }
   const a = vocabPlacementInProgress(), total = a ? questions(a).length : VOCAB_PLACEMENT_WORDS.length + VOCAB_PLACEMENT_PARTS.length;
   const n = a ? new Set(a.rows.filter(r => (r.attempt ?? 1) === 1).map(r => r.q)).size : 0;
   return '<section class="panel focus-daily" aria-label="單字定位測驗">' +
     itemHeader('森林學院 · 第一次能力檢核', '單字定位測驗', 0).replace(/<strong class="focus-total">.*<\/strong>/, '') +
-    '<div class="focus-task-grid">' + itemCard({title: '單字定位', desc: '中級字抽測 40 題＋字首字尾 15 題，看看認得多少中級字、會不會拆字猜意思',
+    '<div class="focus-task-grid">' + itemCard({title: '單字定位', desc: '55題',
       n: Math.min(n, total), max: total, done: false, lap: 0, state: n ? 'current' : 'next', action: 'startVocabPlacement()',
-      note: '可以中途休息，進度會保存。不會的字直接選最像的，不要猜太久。'}) + '</div></section>';
+      note: ''}) + '</div></section>';
 }
 
 // 答錯時的教學：單字定位不是文法題，不套文法小幫手。

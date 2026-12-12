@@ -83,16 +83,16 @@ function placementPanel() {
       '<p>' + (sum.weak.length ? '需要加強：' + sum.weak.map(c => E(placementLabel(c.cat)) + '（' + c.right + '/' + c.total + '）').join('、') :
         '15 類文法第一次就全部答對。') + '</p>' +
       (sum.strong.length ? '<p class="focus-quiet">已經掌握：' + sum.strong.map(c => E(placementLabel(c.cat))).join('、') + '</p>' : '') +
-      '<p class="focus-quiet">這份結果是讓我們知道哪裡有問題、該加強哪些觀念。結果會留在練習紀錄裡，家長匯出紀錄時一起附上，就能依結果調整之後的複習重點。</p></section>';
+      '</section>';
   }
   const a = placementInProgress(), total = a ? questions(a).length : placementItems().length;
   if (!total) return '';
   const n = a ? new Set(a.rows.filter(r => (r.attempt ?? 1) === 1).map(r => r.q)).size : 0;
   return '<section class="panel focus-daily" aria-label="定位測驗">' +
     itemHeader('森林學院 · 第一次能力檢核', '文法定位測驗', 0).replace(/<strong class="focus-total">.*<\/strong>/, '') +
-    '<div class="focus-task-grid">' + itemCard({title: '文法定位', desc: '15 類文法各 2 題，一次做完，看看哪些觀念已經會、哪些要加強',
+    '<div class="focus-task-grid">' + itemCard({title: '文法定位', desc: '30題',
       n: Math.min(n, total), max: total, done: false, lap: 0, state: n ? 'current' : 'next', action: 'startPlacementTest()',
-      note: '可以中途休息，進度會保存。答錯會看到解說，訂正後再繼續。'}) + '</div></section>';
+      note: ''}) + '</div></section>';
 }
 
 const placementBeforeEnglishHub = focusedEnglishHub;

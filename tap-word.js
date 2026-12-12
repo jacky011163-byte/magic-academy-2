@@ -84,7 +84,7 @@ function tapWordShow(meaning) {
   pop.setAttribute('aria-label', '單字 ' + t.shown);
   pop.innerHTML = '<p class="tapword-head"><b lang="en">' + E(t.shown) + '</b>' +
     (t.base !== wordKey(t.shown) ? '<small>（原形 <span lang="en">' + E(t.base) + '</span>）</small>' : '') + '</p>' +
-    '<p class="tapword-meaning">' + (meaning ? E(meaning) : '字庫還沒有這個字的中文，已先收進生字本，請家長補上中文。') + '</p>' +
+    '<p class="tapword-meaning">' + (meaning ? E(meaning) : '還沒有中文，已收進生字本') + '</p>' +
     '<p class="tapword-saved" role="status">' + (t.id ? '⭐ 已收進生字本' : '這個字沒辦法收進生字本') + '</p>' +
     '<div class="actions"><button type="button" onclick="speak(tapWordLast.shown)">🔊 再聽一次</button>' +
     (t.created ? '<button type="button" onclick="tapWordUndo()">取消收藏</button>' : '') +
@@ -153,7 +153,7 @@ decorateNotebook = function () {
   }
   const passage = root.querySelector('.stone-text,.reading-passage');
   if (reading && passage && !passage.querySelector('.reading-vocabulary-guide')) {
-    passage.insertAdjacentHTML('afterbegin', '<p class="reading-vocabulary-guide" lang="zh-Hant">點文章中的英文字：會出現中文、唸出發音，並收進生字本。</p>');
+    passage.insertAdjacentHTML('afterbegin', '<p class="reading-vocabulary-guide" lang="zh-Hant">點英文字：看中文、聽發音</p>');
   }
   try { addSayChips(root); } catch (error) { console.warn('發音按鈕加入失敗', error); }
   const nodes = new Set();
