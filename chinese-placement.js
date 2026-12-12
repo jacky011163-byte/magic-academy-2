@@ -126,6 +126,10 @@ cnQuiz = function () {
   if (pause) pause.textContent = '先休息，下次接著做';
   const passage = document.querySelector('.cn-passage small');
   if (passage) passage.textContent = '定位測驗文章';
+  // 孩子看到的畫面要精簡（家長 12/12）：拿掉給大人看的紀錄說明。
+  document.querySelectorAll('#app .quest > p.muted, #app aside.feedback > p.muted').forEach(x => x.remove());
+  const h2 = document.querySelector('#app .quest > h2');
+  if (h2) h2.textContent = CN_PLACEMENT_LABELS[r.questions[r.pos].placementCategory] || r.questions[r.pos].skill;
   if (!r.feedback) return;
   const q = r.questions[r.pos], s = q.placementSteps, last = r.rows.filter(x => x.q === r.pos).at(-1);
   const box = document.querySelector('#app aside.feedback');
