@@ -33,8 +33,11 @@ parentReport = function(d = date()) {
   }
   const activityLabels = new Map(allReportSessions().map(a => [a.id, a.lessonTitle || (freePracticeType(a) ? '自由' + freePracticeType(a) + '練習' : a.activityKey || a.id)]));
   const progress = allReportSessions().filter(a => a.rows?.some(row => localEventDate(row,a.date) === d)).map(a => {
-    const n = new Set(a.rows.filter(row => (row.attempt ?? 1) === 1).map(row => row.q)).size;
-    return activityLabels.get(a.id) + '：已答 ' + n + '/' + questions(a).length + '；' + (a.complete ? '完成' : '進行中／未完成');
+    const first = new Map(a.rows.filter(row => (row.attempt ?? 1) === 1).map(row => [row.q, row]));
+    const n = first.size, ok = [...first.values()].filter(row => row.correct === true).length;
+    // 沒做完的回合（家長 12/12）：進度每答一題就自動儲存；當天沒補完，就依實際作答的題數分析，不把沒做的題算成錯。
+    return activityLabels.get(a.id) + '：已答 ' + n + '/' + questions(a).length + '；' + (a.complete ? '完成' :
+      '沒做完（進度已自動儲存）；依實際作答 ' + n + ' 題分析，首答正確 ' + ok + '/' + n);
   });
   const freeByRound = new Map();
   for (const row of r.items) {

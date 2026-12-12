@@ -49,13 +49,14 @@ cn40Buddy = function () { return ''; };
 
 // ---- 首頁版面：只留每日任務、寵物、月光圖（不放按鈕）。
 function soloArrangeHome(chinese) {
-  const root = $('#app'), daily = root?.querySelector?.('.focus-daily');
+  // 首頁可能有好幾格（定位測驗、單字定位、今天的冒險），每一格都要留下（12/12 修正：原本只留第一格）。
+  const root = $('#app'), dailies = root?.querySelectorAll ? [...root.querySelectorAll(':scope > .focus-daily')] : [], daily = dailies.at(-1);
   if (!daily) return;
   const statuses = [...root.querySelectorAll(':scope > p[role="status"]')];
   const pet = root.querySelector(':scope > .academy-pet');
   const scene = root.querySelector(':scope > .moonlight-scene');
   if (scene) scene.querySelectorAll('.moonlight-routes, p').forEach(el => el.remove());
-  const keep = [daily, ...statuses].filter(Boolean);
+  const keep = [...dailies, ...statuses].filter(Boolean);
   [...root.children].forEach(el => { if (!keep.includes(el) && el !== pet && el !== scene && el.id !== 'walletBalance') el.remove(); });
   let anchor = daily;
   statuses.forEach(el => { anchor.after(el); anchor = el; });
