@@ -23,8 +23,9 @@ const poolSource = value => poolText(value?.kind) && poolText(value.ref);
 const poolItems = pool => pool ? [...pool.english.grammar,...pool.english.words,...pool.english.readings,
   ...pool.chinese.language,...pool.chinese.passages] : [];
 const poolRounds = () => initCampaign().poolRounds || {};
-// 每週五是錯題回測日（家長 12/3 決定）：不出新題，只出做過的題目、錯題換句與到期複習；閱讀改出已讀再練。
-const poolRetestDay = day => poolDate(String(day||'').slice(0,10)) && new Date(String(day).slice(0,10)+'T00:00:00Z').getUTCDay()===5;
+// 週五回測日已取消（家長 12/11 決定）：週五照一般練習出題，錯題回測併進每天的到期複習。
+// 保留這個函式與 retestDay 欄位，舊紀錄與退回舊版都不受影響；改回去只要恢復上一版這一行。
+const poolRetestDay = () => false;
 const poolRound = key => poolRounds()[key];
 
 function poolBank(subject, id) {
