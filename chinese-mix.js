@@ -141,10 +141,14 @@ function cnMixApp(day, history) {
 }
 
 function cnMixClassic(base, day, history) {
-  const ranked = CNMIX_CLS_QS.map((qs, c) => ({c, qs, used: history.some(row => row.question?.passageId === 'cnmix-cls-' + c),
-    last: String(history.filter(row => row.question?.passageId === 'cnmix-cls-' + c).at(-1)?.day || '')}))
-    .sort((x, y) => Number(x.used) - Number(y.used) || x.last.localeCompare(y.last) || x.c - y.c);
-  if (!ranked[0].used || !base.length) return {list: ranked[0].qs, own: true};
+  // 先開沒做過的篇（一次最多 5 題）；都開過了，再做之後補進舊篇、還沒做過的題；都做完才回到「舊題 3 題＋虛字 2 題」。
+  const ranked = CNMIX_CLS_QS.map((qs, c) => {
+    const rows = history.filter(row => row.question?.passageId === 'cnmix-cls-' + c), done = new Set(rows.map(row => row.question.id));
+    return {c, qs, used: rows.length > 0, fresh: qs.filter(q => !done.has(q.id)), last: String(rows.at(-1)?.day || '')};
+  }).sort((x, y) => Number(x.used) - Number(y.used) || Number(!x.fresh.length) - Number(!y.fresh.length) || x.last.localeCompare(y.last) || x.c - y.c);
+  const top = ranked[0];
+  if (top.fresh.length) return {list: top.fresh.slice(0, 5), own: true};
+  if (!base.length) return {list: top.qs.slice(0, 5), own: true};
   return {list: [...base.slice(0, 3), ...cnMixRank(CNMIX_XUZI_QS, day, history).slice(0, 2)], own: false};
 }
 
