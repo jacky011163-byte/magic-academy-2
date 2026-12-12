@@ -132,8 +132,10 @@ function cnMixApp(day, history) {
   const passages = CNMIX_APP_QS.map((qs, a) => {
     const rows = history.filter(row => row.question?.passageId === 'cnmix-app-' + a);
     const done = new Set(rows.map(row => row.question.id));
-    return {a, qs, fresh: qs.filter(q => !done.has(q.id)).length, last: String(rows.at(-1)?.day || '')};
-  }).sort((x, y) => Number(y.fresh > 0) - Number(x.fresh > 0) || x.last.localeCompare(y.last) || x.a - y.a);
+    const fresh = qs.filter(q => !done.has(q.id)).length;
+    // 先做完開了頭的那篇，再照陣列順序開新篇（後來補的篇章排在最後，不插隊），全部做過才回頭挑最久沒做的。
+    return {a, qs, fresh, last: String(rows.at(-1)?.day || ''), group: fresh && rows.length ? 0 : fresh ? 1 : 2};
+  }).sort((x, y) => x.group - y.group || (x.group === 1 ? 0 : x.last.localeCompare(y.last)) || x.a - y.a);
   const pick = passages[0];
   return cnMixRank(pick.qs, day, history).slice(0, 3).sort((x, y) => x.id.localeCompare(y.id, 'en', {numeric: true}));
 }
