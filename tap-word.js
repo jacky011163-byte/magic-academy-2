@@ -157,7 +157,7 @@ decorateNotebook = function () {
   }
   try { addSayChips(root); } catch (error) { console.warn('發音按鈕加入失敗', error); }
   const nodes = new Set();
-  for (const container of root.querySelectorAll('.stone-text,.reading-passage,.question,.feedback,.inferno-work h2,.inferno-feedback,.word-origin,article.panel p,td,.teach-word,.grammar-helper,aside.panel[role="status"]')) {
+  for (const container of root.querySelectorAll('.stone-text,.reading-passage,.question,.feedback,.inferno-work h2,.inferno-feedback,.word-origin,article.panel p,td,.teach-word,.grammar-helper,.grammar-card-body,aside.panel[role="status"]')) {
     const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const node = walker.currentNode;

@@ -80,10 +80,12 @@ function placementPanel() {
     const sum = placementSummary(done);
     return '<section class="panel focus-daily" aria-label="定位測驗結果">' +
       itemHeader('森林學院 · 第一次能力檢核', '文法定位結果', sum.right + ' / ' + sum.total).replace('<small> 項完成</small>', '<small> 第一次就答對</small>') +
-      '<p>' + (sum.weak.length ? '需要加強：' + sum.weak.map(c => E(placementLabel(c.cat)) + '（' + c.right + '/' + c.total + '）').join('、') :
-        '15 類文法第一次就全部答對。') + '</p>' +
+      // 家長 12/12 選擇：需要加強的類別點一下就讀那張文法卡（grammar-cards.js）。
+      (sum.weak.length ? '<p>需要加強（點一下讀文法卡）：</p><div class="gc-links">' + sum.weak.map(c =>
+        btn('📘 ' + placementLabel(c.cat) + ' ' + c.right + '/' + c.total, "openGrammarCard('" + c.cat + "')")).join('') + '</div>' :
+        '<p>15 類文法第一次就全部答對。</p>') +
       (sum.strong.length ? '<p class="focus-quiet">已經掌握：' + sum.strong.map(c => E(placementLabel(c.cat))).join('、') + '</p>' : '') +
-      '</section>';
+      '<div class="actions">' + btn('全部文法卡', 'openGrammarCardList()') + '</div></section>';
   }
   const a = placementInProgress(), total = a ? questions(a).length : placementItems().length;
   if (!total) return '';
