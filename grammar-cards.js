@@ -126,3 +126,15 @@ render = function () {
     ".gc-links{display:flex;flex-wrap:wrap;gap:.4em;margin:.4em 0}";
   document.head.appendChild(s);
 })();
+
+// 英文首頁固定入口（家長 12/12：「首頁加固文法卡」）。放在英文首頁最後一格，定位結果過期後也找得到。
+function grammarCardHomePanel() {
+  const weak = grammarCardWeak().size;
+  return '<section class="panel focus-daily" aria-label="文法卡">' +
+    '<div class="focus-task-grid"><article class="focus-task" data-task-state="waiting">' +
+    '<div class="focus-task-info"><div class="focus-task-title"><h2>📘 文法卡</h2></div>' +
+    '<p class="focus-quiet">24張' + (weak ? ' · 要加強 ' + weak + ' 張' : '') + '</p></div>' +
+    '<div class="focus-task-actions">' + focusButton('打開', 'openGrammarCardList()') + '</div></article></div></section>';
+}
+const grammarCardBeforeEnglishHub = focusedEnglishHub;
+focusedEnglishHub = function (...args) { return grammarCardBeforeEnglishHub(...args) + grammarCardHomePanel(); };
