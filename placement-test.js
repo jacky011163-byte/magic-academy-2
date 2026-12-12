@@ -79,7 +79,7 @@ function placementPanel() {
     if (!(days < PLACEMENT_SHOW_RESULT_DAYS)) return '';
     const sum = placementSummary(done);
     return '<section class="panel focus-daily" aria-label="定位測驗結果">' +
-      itemHeader('森林學院 · 第一次能力檢核', '定位測驗結果', sum.right + ' / ' + sum.total).replace('<small> 項完成</small>', '<small> 第一次就答對</small>') +
+      itemHeader('森林學院 · 第一次能力檢核', '文法定位結果', sum.right + ' / ' + sum.total).replace('<small> 項完成</small>', '<small> 第一次就答對</small>') +
       '<p>' + (sum.weak.length ? '需要加強：' + sum.weak.map(c => E(placementLabel(c.cat)) + '（' + c.right + '/' + c.total + '）').join('、') :
         '15 類文法第一次就全部答對。') + '</p>' +
       (sum.strong.length ? '<p class="focus-quiet">已經掌握：' + sum.strong.map(c => E(placementLabel(c.cat))).join('、') + '</p>' : '') +
@@ -89,8 +89,8 @@ function placementPanel() {
   if (!total) return '';
   const n = a ? new Set(a.rows.filter(r => (r.attempt ?? 1) === 1).map(r => r.q)).size : 0;
   return '<section class="panel focus-daily" aria-label="定位測驗">' +
-    itemHeader('森林學院 · 第一次能力檢核', '定位測驗', 0).replace(/<strong class="focus-total">.*<\/strong>/, '') +
-    '<div class="focus-task-grid">' + itemCard({title: '定位測驗', desc: '15 類文法各 2 題，一次做完，看看哪些觀念已經會、哪些要加強',
+    itemHeader('森林學院 · 第一次能力檢核', '文法定位測驗', 0).replace(/<strong class="focus-total">.*<\/strong>/, '') +
+    '<div class="focus-task-grid">' + itemCard({title: '文法定位', desc: '15 類文法各 2 題，一次做完，看看哪些觀念已經會、哪些要加強',
       n: Math.min(n, total), max: total, done: false, lap: 0, state: n ? 'current' : 'next', action: 'startPlacementTest()',
       note: '可以中途休息，進度會保存。答錯會看到解說，訂正後再繼續。'}) + '</div></section>';
 }
