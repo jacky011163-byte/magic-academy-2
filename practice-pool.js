@@ -1,8 +1,8 @@
 'use strict';
 
-// 每個項目的題量（2026-12-10 家長決定；12/11 英文改兩種組成穿插，文法一三五30、二四六20，見 poolMakeSnapshot）：英文 文法30、單字30、閱讀1篇5題；
+// 每個項目的題量（2026-12-10 家長決定；12/11 英文改兩種組成穿插；12/12 家長決定文法每天都是 20 題，見 poolMakeSnapshot）：英文 文法20、單字30、閱讀1篇5題；
 // 國文 形音義30、成語應用20、白話閱讀1篇3題、文言文1篇3題。每個項目各自完成、各自產生下一回合。
-const POOL_ITEM_SIZES = {grammar:30, words:30, read:5, sound:30, idiom:20, vern:3, classic:3};
+const POOL_ITEM_SIZES = {grammar:20, words:30, read:5, sound:30, idiom:20, vern:3, classic:3};
 const POOL_QUOTAS = {
   grammarReview:20, grammarNewUnit:10, words:15, '四季時間詞回測':4, '易混字音回測':10,
   '文言強化':3, '字形改錯':10, '成語':20, '一般混合':3, '一般補足':4,
@@ -499,13 +499,13 @@ function poolMakeSnapshot(key,day) {
   }
   const grammarBase=poolBaseGrammar(), activeUnit=latestWeeklyUnit().unit;
   const rawGrammar=EXAM_QUESTIONS.filter(q=>Array.isArray(q.options)&&q.options.includes(q.answer)&&!q.passage);
-  // 文法：一三五＝新教材 10＋到期複習 10＋偵探 10；二四六＝新教材 10＋到期複習 5＋偵探 5。
+  // 文法：每天都是新教材 10＋到期複習 5＋偵探 5＝20 題（2026-12-12 家長決定，一三五也從 30 改 20）。
   // 定位測驗不放在每日文法裡（2026-12-12 家長決定：獨立一格一次做完，見 placement-test.js）。
   // 偵探題不夠時，沿用網站原邏輯以複習題補足，每回總數不變。
   const reviewMaker=q=>poolGrammarQuestion(q,pool,'review');
   const reviewBase=grammarBase.filter(q=>q[7]!=='new'), reviewRaw=rawGrammar.filter(q=>q.unit!==activeUnit).map(q=>examQuestion(q,'review'));
-  const detSlots=mix2?5:10, reviewSlots=(mix2?20:30)-10-detSlots;
-  const grammar=retest?pick('grammarReview',30,grammarBase,
+  const detSlots=5, reviewSlots=20-10-detSlots;
+  const grammar=retest?pick('grammarReview',20,grammarBase,
     rawGrammar.map(q=>examQuestion(q,'review')),reviewMaker,'grammar',q=>!poolPlacement(q)):[
     ...pick('grammarNewUnit',10,grammarBase.filter(q=>q[7]==='new'),
       rawGrammar.filter(q=>q.unit===activeUnit).map(q=>examQuestion(q,'new')),q=>poolGrammarQuestion(q,pool,'new'),'grammar'),
@@ -946,8 +946,8 @@ const poolBeforeEnglishHub=focusedEnglishHub;
 focusedEnglishHub=function(...args) {
   const html=poolBeforeEnglishHub(...args);
   const round=poolRound(missionDate());
-  // 每回應有題數：一三五 文法30＋單字30＋閱讀5＝65；二四六 文法20＋單字30＋閱讀5＝55。
-  const expected=round&&poolMix2Day(round.day)?55:65;
+  // 每回應有題數：文法20＋單字30＋閱讀5＝55（2026-12-12 起每天都是）。
+  const expected=55;
   const available=round?round.grammar.length+round.words.length+(round.passages['英文閱讀']?5:0):expected;
   const reread=round?.rereadReading?.['英文閱讀'];
   return html+(available<expected?'<p role="status">本回可練 '+available+'／'+expected+' 題。題目池未覆蓋。'+

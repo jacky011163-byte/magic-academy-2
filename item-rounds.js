@@ -1,6 +1,6 @@
 'use strict';
 // 2026-12-10（家長決定）：今天的英文冒險、今天的國文冒險改成「項目各自一回」。
-// 英文：文法30題、單字30題（含新單元單字10題）、閱讀1篇5題。
+// 英文：文法20題、單字30題（含新單元單字10題）、閱讀1篇5題。
 // 國文：形音義30題（注音選擇、文字填空選擇、字義選擇）、成語應用20題、白話閱讀1篇3題、文言文1篇3題。
 // 每個項目完成（含訂正）就自動領 5 金幣＋5 寶石，並立刻換上同一項目的新一回；其他項目照舊，可以隨時休息。
 // 作法：題目池每一回（round）裡，每個項目各有自己的 laps 計數；完成後只換這個項目的題目，已作答的紀錄都不動。
@@ -8,7 +8,7 @@
 
 const ITEM_EN = [
   // 2026-12-11 家長定案：一三五、二四六兩種組成穿插（題量在 practice-pool.js 依星期決定）。
-  ['grammar', '文法', '一三五30題、二四六20題：新教材＋到期複習＋偵探題'],
+  ['grammar', '文法', '20題：新教材10＋到期複習5＋偵探5'],
   ['words', '單字', '補習班新字10題＋到期複習10題＋英檢中級字10題'],
   ['read', '閱讀', '一篇文章5題（二四六是英檢題型）'],
 ];
@@ -85,7 +85,7 @@ startTask = function (k) {
   const lap = round.laps?.[k] || 0, a = S.active, reading = initCampaign().reading;
   if (a?.task === k && a.mission === round.key && a.lap === undefined) {
     a.lap = lap;
-    a.lessonTitle = k === 'grammar' ? (poolMix2Day(round.day) ? '文法20題：新教材10＋到期複習5＋偵探5' : '文法30題：新教材10＋到期複習10＋偵探10') :
+    a.lessonTitle = k === 'grammar' ? '文法20題：新教材10＋到期複習5＋偵探5' :
       '單字30題：補習班新字10＋到期複習10＋英檢中級字10';
   }
   if (k === 'read' && reading && !reading.complete && reading.mission === round.key && reading.lap === undefined) reading.lap = lap;
