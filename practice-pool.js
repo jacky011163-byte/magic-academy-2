@@ -500,20 +500,16 @@ function poolMakeSnapshot(key,day) {
   const grammarBase=poolBaseGrammar(), activeUnit=latestWeeklyUnit().unit;
   const rawGrammar=EXAM_QUESTIONS.filter(q=>Array.isArray(q.options)&&q.options.includes(q.answer)&&!q.passage);
   // 文法：一三五＝新教材 10＋到期複習 10＋偵探 10；二四六＝新教材 10＋到期複習 5＋偵探 5。
-  // 定位測驗（前 3 個練習日，每天 10 題）先占偵探題位，不足 10 題時再占到期複習題位；同一天做過 10 題就不再出。
-  // 偵探題或定位題不夠時，沿用網站原邏輯以複習題補足，每回總數不變。
+  // 定位測驗不放在每日文法裡（2026-12-12 家長決定：獨立一格一次做完，見 placement-test.js）。
+  // 偵探題不夠時，沿用網站原邏輯以複習題補足，每回總數不變。
   const reviewMaker=q=>poolGrammarQuestion(q,pool,'review');
   const reviewBase=grammarBase.filter(q=>q[7]!=='new'), reviewRaw=rawGrammar.filter(q=>q.unit!==activeUnit).map(q=>examQuestion(q,'review'));
-  const placedToday=new Set(selector.today.filter(r=>poolPlacement(r)).map(r=>r.poolItemId||r.id)).size;
-  const placeAvailable=poolItems(pool).filter(q=>poolEntryKind(q)==='grammarReview'&&poolPlacement(q)&&selector.eligible(q)).length;
-  const placeCount=retest?0:Math.min(Math.max(0,10-placedToday),placeAvailable);
-  const detSlots=Math.max(mix2?5:10,placeCount), reviewSlots=(mix2?20:30)-10-detSlots;
+  const detSlots=mix2?5:10, reviewSlots=(mix2?20:30)-10-detSlots;
   const grammar=retest?pick('grammarReview',30,grammarBase,
-    rawGrammar.map(q=>examQuestion(q,'review')),reviewMaker,'grammar'):[
+    rawGrammar.map(q=>examQuestion(q,'review')),reviewMaker,'grammar',q=>!poolPlacement(q)):[
     ...pick('grammarNewUnit',10,grammarBase.filter(q=>q[7]==='new'),
       rawGrammar.filter(q=>q.unit===activeUnit).map(q=>examQuestion(q,'new')),q=>poolGrammarQuestion(q,pool,'new'),'grammar'),
-    ...(placeCount?pick('grammarReview',placeCount,[],[],reviewMaker,'grammar',poolPlacement):[]),
-    ...pick('grammarReview',detSlots-placeCount,reviewBase,reviewRaw,reviewMaker,'grammar',poolDetective),
+    ...pick('grammarReview',detSlots,reviewBase,reviewRaw,reviewMaker,'grammar',poolDetective),
     ...pick('grammarReview',reviewSlots,reviewBase,reviewRaw,reviewMaker,'grammar',q=>!poolDetective(q)&&!poolPlacement(q)),
   ];
   const wordItems=new Map(selector.order((pool?.english.words||[]).filter(q=>!poolGeptWord(q)&&selector.eligible(q)))
