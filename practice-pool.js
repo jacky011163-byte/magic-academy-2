@@ -301,6 +301,26 @@ function poolSelector(pool, day, key, history=poolHistory()) {
   return {day,history,today,selected,eligible,order,conflicts,groups, add(ref){selected.push(ref);}};
 }
 
+// 國文題目交錯出（家長 12/13 決定）：錯題（來源標「優先複習」）和一般題交錯，錯題比例加重（每 3 題 2 題錯題）；
+// 同一層題目裡，新舊日期也輪流出，不讓舊日期的題目全部排在前面。
+function poolWeaveChinese(list) {
+  const isPri=q=>/優先複習/.test(q.source?.ref||'');
+  const byDate=arr=>{
+    const out=[];
+    for(const tier of [...new Set(arr.map(q=>q.tier))]) {
+      const groups=[...Map.groupBy(arr.filter(q=>q.tier===tier),q=>q.earliestDate||'').values()];
+      for(let i=0;groups.some(g=>i<g.length);i++) for(const g of groups) if(i<g.length) out.push(g[i]);
+    }
+    return out;
+  };
+  const pri=byDate(list.filter(isPri)), rest=byDate(list.filter(q=>!isPri(q))), out=[];
+  while(pri.length||rest.length) {
+    for(let n=0;n<2&&pri.length;n++) out.push(pri.shift());
+    if(rest.length) out.push(rest.shift());
+  }
+  return out;
+}
+
 function poolSnapshotRefs(round) {
   return [
     ...(round.grammar||[]).map(q=>poolQuestionRef(q,'grammar')),
@@ -511,6 +531,7 @@ function poolMakeSnapshot(key,day) {
   }
   function pick(category, count, baseline, expanded, maker, kind, only) {
     const available=poolItems(pool).filter(q=>poolEntryKind(q)===category&&(!only||only(q))&&selector.eligible(q));
+    const ordered=list=>kind==='language'?poolWeaveChinese(selector.order(list)):selector.order(list);
     const list=[];
     if(retest) {baseline=baseline.filter(q=>seen(q,kind));expanded=expanded.filter(q=>seen(q,kind));}
     function add(q, relax=0) {
@@ -522,7 +543,7 @@ function poolMakeSnapshot(key,day) {
     }
     const reserve=category==='四季時間詞回測'||category==='易混字音回測';
     if(reserve) {
-      const due=selector.order(available).filter(item=>item.tier===1||item.tier===2);
+      const due=ordered(available).filter(item=>item.tier===1||item.tier===2);
       for(const item of due) if(list.length<count/2&&selector.eligible(item)) add(maker(item));
       for(const q of baseline) {
         if(list.length>=count/2) break;
@@ -530,7 +551,7 @@ function poolMakeSnapshot(key,day) {
         if(q.scheduledProbe||latest?.correct===false) add(q);
       }
     }
-    for(const item of selector.order(available)) {
+    for(const item of ordered(available)) {
       if(list.length>=count) break;
       if(selector.eligible(item)) add(maker(item));
     }
