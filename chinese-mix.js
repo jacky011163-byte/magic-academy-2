@@ -95,10 +95,16 @@ const cnMixSnap = (list, key) => list.map((q, i) => cn40QuestionSnapshot(q, key 
 const cnMixReslot = (list, key) => list.map((q, i) => ({...q, slot: key + ':' + i}));
 
 // 形音義：分字音／字形／字義三類輪流取，弱的類別先取。
-function cnMixSoundCat(q) { return cn60IsSound(q) ? 'sound' : /字形|改錯/.test(q.skill || '') ? 'shape' : 'meaning'; }
+// 分四類輪流取：字音、字形（含改錯字）、字義（含四季時間詞）、文言與詞義（家長 12/13：錯題、一般題、新舊日期交錯出）。
+function cnMixSoundCat(q) {
+  if (cn60IsSound(q) || /讀音|注音/.test(q.stem || '')) return 'sound';
+  if (/字形|改錯/.test(q.skill || '')) return 'shape';
+  if (/^文言|詞義/.test(q.skill || '')) return 'classic';
+  return 'meaning';
+}
 function cnMixRoundRobin(list, weak) {
   const groups = Map.groupBy(list, cnMixSoundCat);
-  const order = ['sound', 'shape', 'meaning'].sort((a, b) => Number(weak.has(b)) - Number(weak.has(a)));
+  const order = ['sound', 'shape', 'meaning', 'classic'].sort((a, b) => Number(weak.has(b)) - Number(weak.has(a)));
   const out = [];
   for (let i = 0; out.length < list.length; i++) for (const g of order) { const x = groups.get(g)?.[i]; if (x) out.push(x); }
   return out;
@@ -107,11 +113,11 @@ function cnMixSound(list, isB, history, weak) {
   const seen = new Set(history.map(row => cn40Family(row.question)));
   const review = list.filter(q => q.scheduledProbe || seen.has(cn40Family(q)));
   const fresh = list.filter(q => !review.includes(q));
-  const reviewSorted = [...review].sort((a, b) => Number(b.scheduledProbe) - Number(a.scheduledProbe) ||
-    Number(weak.has(cnMixSoundCat(b))) - Number(weak.has(cnMixSoundCat(a))));
+  // 到期回測先出，再依四類輪流（題目池裡的題都標成回測，沒輪流時字義、文言題永遠排不到）。
+  const reviewSorted = [...cnMixRoundRobin(review.filter(q => q.scheduledProbe), weak), ...cnMixRoundRobin(review.filter(q => !q.scheduledProbe), weak)];
   if (isB) return [...reviewSorted, ...cnMixRoundRobin(fresh, weak)].slice(0, 10);
   const r = reviewSorted.slice(0, 10), f = cnMixRoundRobin(fresh, weak).slice(0, 20 - r.length);
-  const rest = list.filter(q => !r.includes(q) && !f.includes(q));
+  const rest = [...reviewSorted, ...fresh].filter(q => !r.includes(q) && !f.includes(q));
   return [...f, ...r, ...rest].slice(0, 20);
 }
 
