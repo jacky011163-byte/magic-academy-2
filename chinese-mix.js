@@ -11,7 +11,7 @@
 
 const CNMIX_ORDER = ['sound', 'idiom', 'common', 'vern', 'classic', 'app'];
 const CNMIX_TITLES = {sound: '形音義', idiom: '成語應用', common: '語文常識', vern: '白話文閱讀', classic: '文言文閱讀', app: '長篇閱讀賞析'};
-const CNMIX_COMMON_CATS = ['修辭', '標點', '六書', '題辭'];
+const CNMIX_COMMON_CATS = ['修辭', '標點', '六書', '題辭', '書信', '人物典故'];
 const CNMIX_START = '2026-12-14';
 
 // ---- 題目：把資料轉成國文練習用的格式
@@ -32,8 +32,12 @@ const CNMIX_CLS_QS = CNMIX_CLS.map((p, c) => p.qs.map((q, n) => cnMixQuestion('c
   {skill: /^虛字題/.test(q[0]) ? '文言虛字' : '文言閱讀', origin: '文言名篇', source: p.author, ...cnMixPassage(p, 'cnmix-cls-' + c)})));
 const CNMIX_XUZI_QS = CNMIX_XUZI.map((q, i) => cnMixQuestion('xuzi', 'cnmix-xuzi-' + i, q,
   {skill: '文言虛字', origin: '古文名句', source: '例句出自《論語》與古文名篇'}));
-const CNMIX_COMMON_QS = CNMIX_COMMON.map(([cat, ...q], i) => cnMixQuestion('common', 'cnmix-common-' + i, q,
-  {skill: '語文常識・' + cat, commonCat: cat, origin: '語文常識', source: CNMIX_COMMON_SRC[cat] || ''}));
+// 優先複習題放最前面（同類題中先出）；原有題目編號不變，作答紀錄照舊對得上。
+const CNMIX_COMMON_QS = [
+  ...(typeof CNMIX_COMMON_PRI === 'undefined' ? [] : CNMIX_COMMON_PRI).map(([cat, ...q], i) => cnMixQuestion('common', 'cnmix-commonp-' + i, q,
+    {skill: '語文常識・' + cat, commonCat: cat, origin: '優先複習', source: CNMIX_COMMON_SRC[cat] || ''})),
+  ...CNMIX_COMMON.map(([cat, ...q], i) => cnMixQuestion('common', 'cnmix-common-' + i, q,
+    {skill: '語文常識・' + cat, commonCat: cat, origin: '語文常識', source: CNMIX_COMMON_SRC[cat] || ''}))];
 const CNMIX_ALL = [...CNMIX_APP_QS.flat(), ...CNMIX_CLS_QS.flat(), ...CNMIX_XUZI_QS, ...CNMIX_COMMON_QS];
 
 // ---- 日子
@@ -183,7 +187,7 @@ poolMakeSnapshot = function (key, day, ...rest) {
 function cnMixDesc(k, qs) {
   if (k === 'sound') return '注音、字形、字義';
   if (k === 'idiom') return '成語情境與用法';
-  if (k === 'common') return '修辭、標點、六書、題辭';
+  if (k === 'common') return '修辭、標點、六書、題辭、書信、人物典故';
   if (k === 'vern') return '一篇白話文';
   if (k === 'classic') return qs.some(q => q.cnMixKind === 'xuzi' || q.skill === '文言虛字') ? '一篇文言文＋虛字' : '一篇文言文';
   if (k === 'app') return '課本名篇《' + (qs[0]?.passageTitle || '') + '》';
