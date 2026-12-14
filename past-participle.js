@@ -3,7 +3,7 @@
 // - 放在英文「單字」項目裡，選擇題，不出拼字（只有補習班新單字用拼字）。
 // - 依使用頻率由高到低一個一個加入（past-participle-data.js），每天最多 5 個新動詞。
 // - 每回單字最多 5 題過去分詞：先出答錯待回測、再出到期複習，最後才加新動詞；
-//   這 5 題換掉該回最後面的單字到期複習題，單字仍是 30 題。
+//   這 5 題換掉該回最後面的單字到期複習題（不夠時換英檢中級字），單字仍是 30 題。
 // - 複習間隔沿用單字的 1／3／7／14 天（vocabularyStatus，模式 'pp'）；作答證據的字是「pp:原形」，不和單字本身混在一起。
 const PP_START = '2026-12-14', PP_PER_ROUND = 5, PP_NEW_PER_DAY = 5, PP_MODE = 'pp';
 const PP_SOURCE = '過去分詞（常用不規則動詞，依使用頻率排序；例句自編）';
@@ -47,8 +47,11 @@ poolMakeSnapshot = function (key, day, ...rest) {
     for (const k of [...takenToday]) if (answered.has(k)) takenToday.delete(k);
     const picks = ppPick(round.day, !!round.retestDay, takenToday);
     if (!picks.length) return round;
-    const slots = round.words.map((q, i) => i).filter(i => round.words[i]?.[6] === 'existing' && !round.words[i]?.[8]?.gept &&
-      round.words[i]?.[8]?.reason !== '錯題優先').reverse();
+    // 換掉的順序：舊字複習題 → 英檢中級字；補習班新單字和錯題優先的題一律保留。都不夠才加在最後。
+    const open = i => round.words[i]?.[5] !== PP_MODE && round.words[i]?.[8]?.reason !== '錯題優先';
+    const idx = round.words.map((q, i) => i).reverse();
+    const slots = [...idx.filter(i => open(i) && round.words[i]?.[6] === 'existing' && !round.words[i]?.[8]?.gept),
+      ...idx.filter(i => open(i) && round.words[i]?.[8]?.gept)];
     picks.forEach((row, n) => {
       const q = ppQuestion(row);
       if (n < slots.length) round.words[slots[n]] = q; else round.words.push(q);
