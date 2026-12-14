@@ -32,6 +32,8 @@ const poolMix2Day = day => poolDate(String(day||'').slice(0,10)) && [2,4,6].incl
 // 文法偵探題與定位測驗題沿用 grammarReview 欄位，只用 family 字首區分：det-（偵探）、place-（定位測驗）。
 const poolPlacement = q => /^place-/.test(q?.family||'');
 const poolDetective = q => /^det-/.test(q?.family||'');
+// 題目池文法題屬於哪個單元（family／itemId／skill 裡的 u34- 這種前綴）；看不出來時回傳 null。
+const poolGrammarUnit = q => {for(const v of [q?.family,q?.itemId,q?.skill]) {const m=/(?:^|[-:])u(\d+)-/.exec(v||''); if(m) return m[1];} return null;};
 // 英檢中級字：放在 english.words，來源類別為「英檢中級字」，另附中文詞義與例句（例句可省略）。
 const poolGeptWord = item => item?.word!==undefined && item.source?.kind==='英檢中級字';
 // 英檢題型閱讀：放在 english.readings，level.genre 為「英檢」；只在二四六出。
@@ -530,7 +532,9 @@ function poolMakeSnapshot(key,day) {
     if(choice?.reread) (rereads||={})[kind]={id:choice.id,title:choice.title,lastRead:choice.lastRead};
   }
   function pick(category, count, baseline, expanded, maker, kind, only) {
-    const available=poolItems(pool).filter(q=>poolEntryKind(q)===category&&(!only||only(q))&&selector.eligible(q));
+    const kinds=Array.isArray(category)?category:[category];
+    category=kinds[0];
+    const available=poolItems(pool).filter(q=>kinds.includes(poolEntryKind(q))&&(!only||only(q))&&selector.eligible(q));
     const ordered=list=>kind==='language'?poolWeaveChinese(selector.order(list)):selector.order(list);
     const list=[];
     if(retest) {baseline=baseline.filter(q=>seen(q,kind));expanded=expanded.filter(q=>seen(q,kind));}
@@ -572,12 +576,17 @@ function poolMakeSnapshot(key,day) {
   const reviewMaker=q=>poolGrammarQuestion(q,pool,'review');
   const reviewBase=grammarBase.filter(q=>q[7]!=='new'), reviewRaw=rawGrammar.filter(q=>q.unit!==activeUnit).map(q=>examQuestion(q,'review'));
   const detSlots=5, reviewSlots=20-10-detSlots;
-  const grammar=retest?pick('grammarReview',20,grammarBase,
+  // 新教材 10 題只出最新單元（2026-12-14 家長決定：新單元因應課程先拉出來多練）；
+  // 舊單元的新教材題（例如 Unit 34 換句）回到複習位置，照到期順序和其他複習題一起排。以後換新單元也照這條。
+  const currentUnit=q=>{const u=poolGrammarUnit(q);return u===null||u===String(activeUnit);};
+  const oldNewUnit=q=>poolEntryKind(q)!=='grammarNewUnit'||!currentUnit(q);
+  const reviewKinds=['grammarReview','grammarNewUnit'];
+  const grammar=retest?pick(reviewKinds,20,grammarBase,
     rawGrammar.map(q=>examQuestion(q,'review')),reviewMaker,'grammar',q=>!poolPlacement(q)):[
     ...pick('grammarNewUnit',10,grammarBase.filter(q=>q[7]==='new'),
-      rawGrammar.filter(q=>q.unit===activeUnit).map(q=>examQuestion(q,'new')),q=>poolGrammarQuestion(q,pool,'new'),'grammar'),
-    ...pick('grammarReview',detSlots,reviewBase,reviewRaw,reviewMaker,'grammar',poolDetective),
-    ...pick('grammarReview',reviewSlots,reviewBase,reviewRaw,reviewMaker,'grammar',q=>!poolDetective(q)&&!poolPlacement(q)),
+      rawGrammar.filter(q=>q.unit===activeUnit).map(q=>examQuestion(q,'new')),q=>poolGrammarQuestion(q,pool,'new'),'grammar',currentUnit),
+    ...pick(reviewKinds,detSlots,reviewBase,reviewRaw,reviewMaker,'grammar',q=>poolDetective(q)&&oldNewUnit(q)),
+    ...pick(reviewKinds,reviewSlots,reviewBase,reviewRaw,reviewMaker,'grammar',q=>!poolDetective(q)&&!poolPlacement(q)&&oldNewUnit(q)),
   ];
   const wordItems=new Map(selector.order((pool?.english.words||[]).filter(q=>!poolGeptWord(q)&&selector.eligible(q)))
     .map(item=>[wordKey(item.word),item]).slice(0,15));
