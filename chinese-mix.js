@@ -1,6 +1,7 @@
 'use strict';
 // 國文新計畫（家長 12/12 定案；網站版待家長試做後說「發布」才上線）。
-// 一三五（組成A）：形音義20（新題10＋到期複習10）、成語10、語文常識5（修辭／標點／六書／題辭輪流）、白話1篇3題；
+// 一三五（組成A）：形音義20（新題10＋到期複習10）、成語10、語文常識5（修辭／標點／六書／題辭輪流）、白話1篇3題、
+//                 文言1篇3題（家長 12/14 加：先複習 3 天前以上做過的篇，沒有才開新篇）；
 //                 星期三另加「長篇閱讀賞析」：課本名篇1篇，6題抽3題。
 // 二四六（組成B）：形音義10（到期複習優先）、成語10、白話1篇4題、文言1篇3題＋虛字2題。
 // 週日不排練習；若仍練習，照組成A（沒有長篇賞析）。
@@ -162,6 +163,27 @@ function cnMixClassic(base, day, history) {
   return {list: [...base.slice(0, 3), ...cnMixRank(CNMIX_XUZI_QS, day, history).slice(0, 2)], own: false};
 }
 
+// 一三五的文言（家長 12/14）：1 篇 3 題，先複習做過的篇：有到期回測的先，再來 3 天前以上做過的（上次答錯的先、最久沒做的先）；
+// 都沒有時才開下一篇還沒做過的（前 3 題），再沒有就挑最久沒做的。今天做過的篇不重複。
+function cnMixClassicA(day, history) {
+  const info = CNMIX_CLS_QS.map((qs, c) => {
+    const rows = history.filter(row => row.question?.passageId === 'cnmix-cls-' + c);
+    const ranked = cnMixRank(qs, day, history), done = new Set(rows.map(row => row.question.id));
+    return {c, qs, ranked, used: rows.length > 0, today: rows.some(row => row.day === day),
+      due: ranked.some(q => q.scheduledProbe && done.has(q.id)), missed: rows.some(row => !row.correct), last: String(rows.at(-1)?.day || '')};
+  }).filter(x => !x.today);
+  const old = x => x.used && (Date.parse(day) - Date.parse(x.last)) / 864e5 >= 3;
+  const byAge = (x, y) => Number(y.missed) - Number(x.missed) || x.last.localeCompare(y.last) || x.c - y.c;
+  const pick = info.filter(x => x.used && x.due).sort(byAge)[0] || info.filter(old).sort(byAge)[0];
+  let list;
+  if (pick) list = pick.ranked.slice(0, 3);
+  else {
+    const fresh = info.find(x => !x.used), any = info.filter(x => x.used).sort((x, y) => x.last.localeCompare(y.last) || x.c - y.c)[0];
+    list = fresh ? fresh.qs.slice(0, 3) : any ? any.ranked.slice(0, 3) : [];
+  }
+  return list.slice().sort((x, y) => x.id.localeCompare(y.id, 'en', {numeric: true}));
+}
+
 // ---- 題目快照：依星期調整國文各項
 const cnMixBeforeSnapshot = poolMakeSnapshot;
 poolMakeSnapshot = function (key, day, ...rest) {
@@ -181,7 +203,10 @@ poolMakeSnapshot = function (key, day, ...rest) {
       const c = cnMixClassic(items.classic || [], day, history);
       items.classic = c.own ? cnMixSnap(c.list, 'classic') : cnMixReslot(c.list.map(q => q.slot ? q : cn40QuestionSnapshot(q, 'x')), 'classic');
       if (c.own && snap.rereadReading) delete snap.rereadReading['文言'];
-    } else items.classic = [];
+    } else {
+      items.classic = cnMixSnap(cnMixClassicA(day, history), 'classic');
+      if (items.classic.length && snap.rereadReading) delete snap.rereadReading['文言'];
+    }
     items.vern ||= [];
     snap.chinese = CNMIX_ORDER.flatMap(k => items[k]);
     snap.cnMix = {version: 1, type: isB ? 'B' : 'A', wednesday: wed};
