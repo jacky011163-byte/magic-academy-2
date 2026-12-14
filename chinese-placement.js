@@ -50,7 +50,6 @@ const CN_PLACEMENT_ITEMS = [
 ];
 const CN_PLACEMENT_RUN = 'placement-cn:v1';
 const CN_PLACEMENT_TITLE = '國文定位測驗 40 題';
-const CN_PLACEMENT_SHOW_DAYS = 3;
 const CN_PLACEMENT_LABELS = {sound: '字音', shape: '字形', meaning: '字義', idiom: '成語', word: '詞語與敬謙稱',
   rhetoric: '修辭', punct: '標點', liushu: '六書與題辭', vern: '白話閱讀', classic: '文言閱讀'};
 
@@ -146,17 +145,17 @@ cnQuiz = function () {
   target.outerHTML = html + '</div>';
 };
 
+// 定位結果只給家長看（家長 12/14）：孩子的國文首頁做完定位就不再顯示結果，改放在「家長管理」頁。
+// 定位資料照常保存、照常影響出題。
+function cnPlacementResultPanel(done) {
+  const sum = cnPlacementSummary(done), cls = {穩: 'cn-place-ok', 還要練: '', 先教: 'cn-place-teach'};
+  return '<section class="panel" aria-label="國文定位結果"><h2>國文定位結果（' + sum.right + ' / ' + sum.total + ' 第一次就答對）</h2>' +
+    '<div class="cn-place-result">' + sum.list.map(c => '<p class="' + cls[c.level] + '"><b>' + E(c.level) + '</b>　' +
+      E(CN_PLACEMENT_LABELS[c.cat]) + ' ' + c.right + '/' + c.total + '</p>').join('') + '</div></section>';
+}
+
 function cnPlacementPanel() {
-  const done = cnPlacementDone();
-  if (done) {
-    const days = (Date.parse(date()) - Date.parse(String(done.ended || done.date).slice(0, 10))) / 864e5;
-    if (!(days < CN_PLACEMENT_SHOW_DAYS)) return '';
-    const sum = cnPlacementSummary(done), cls = {穩: 'cn-place-ok', 還要練: '', 先教: 'cn-place-teach'};
-    return '<section class="panel focus-daily" aria-label="國文定位結果">' +
-      itemHeader('中土世界 · 第一次能力檢核', '國文定位結果', sum.right + ' / ' + sum.total).replace('<small> 項完成</small>', '<small> 第一次就答對</small>') +
-      '<div class="cn-place-result">' + sum.list.map(c => '<p class="' + cls[c.level] + '"><b>' + E(c.level) + '</b>　' +
-        E(CN_PLACEMENT_LABELS[c.cat]) + ' ' + c.right + '/' + c.total + '</p>').join('') + '</div></section>';
-  }
+  if (cnPlacementDone()) return '';
   const a = cnPlacementInProgress(), total = CN_PLACEMENT_ITEMS.length;
   const n = a ? new Set(a.rows.filter(x => x.attempt === 1).map(x => x.q)).size : 0;
   return '<section class="panel focus-daily" aria-label="國文定位測驗">' +
@@ -167,6 +166,14 @@ function cnPlacementPanel() {
 
 const cnPlacementBeforeHub = focusedChineseHub;
 focusedChineseHub = function (...args) { return cnPlacementPanel() + cnPlacementBeforeHub(...args); };
+
+const cnPlacementBeforeRender = render;
+render = function (...args) {
+  cnPlacementBeforeRender(...args);
+  const done = view === 'archive' && cnPlacementDone();
+  const head = done && document.querySelector('#app')?.firstElementChild;
+  if (head) head.insertAdjacentHTML('afterend', cnPlacementResultPanel(done));
+};
 
 (function cnPlacementStyles() {
   const style = document.createElement('style');
