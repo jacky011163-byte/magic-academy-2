@@ -65,7 +65,8 @@ teachWordFeedback = function (a) {
   const row = ppRowOf(q[4]);
   if (!row || !last || last.correct) return '';
   const picked = String(last.answer || '');
-  const why = picked === row.past && row.past !== row.pp ? picked + ' 是過去式，不是過去分詞。'
+  const pastForms = row.past.split('／');
+  const why = pastForms.includes(picked) && !pastForms.includes(row.pp) ? picked + ' 是過去式，不是過去分詞。'
     : picked === row.base && row.base !== row.pp ? picked + ' 是原形。'
     : /ing$/.test(picked) ? picked + ' 是 -ing 形，不是過去分詞。'
     : picked + ' 沒有這種寫法；' + row.base + ' 是不規則動詞，不加 -ed。';
