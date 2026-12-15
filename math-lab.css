@@ -19,3 +19,8 @@
 .math-review details.panel{padding:16px 20px}
 .math-review summary{cursor:pointer;font-size:18px}
 @media(max-width:600px){.math-card{flex-direction:column;align-items:stretch}.math-parts label{grid-template-columns:1fr auto}.math-parts label span{grid-column:1/-1}.math-lab .question.math-q{font-size:20px}}
+.math-read-step .choices.math-read{display:grid;gap:8px;margin:6px 0 12px}
+.math-read button.picked{outline:3px solid #caa65c}
+.math-read button.ok{background:#dcefd8;border-color:#4b8a45}
+.math-read button.no{background:#f6dcdc;border-color:#b3403a}
+.math-alert .math-red{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:8px 0;padding:8px 12px;border-left:5px solid #c62828;background:#fbe9e9;color:#8e1b1b}
