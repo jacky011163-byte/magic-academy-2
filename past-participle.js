@@ -2,10 +2,11 @@
 // 過去分詞記憶練習（家長 12/14 決定）：
 // - 放在英文「單字」項目裡，選擇題，不出拼字（只有補習班新單字用拼字）。
 // - 依使用頻率由高到低一個一個加入（past-participle-data.js），每天最多 5 個新動詞。
-// - 每回單字最多 5 題過去分詞：先出答錯待回測、再出到期複習，最後才加新動詞；
+// - 每回單字最多 5 題過去分詞：答錯待回測、到期複習最多 3 題，其餘 2 題給新動詞（家長 12/15 決定，避免連兩天同 5 題）；
+//   新動詞不夠時，空位再由複習題補滿；
 //   這 5 題換掉該回最後面的單字到期複習題（不夠時換英檢中級字），單字仍是 30 題。
 // - 複習間隔沿用單字的 1／3／7／14 天（vocabularyStatus，模式 'pp'）；作答證據的字是「pp:原形」，不和單字本身混在一起。
-const PP_START = '2026-12-14', PP_PER_ROUND = 5, PP_NEW_PER_DAY = 5, PP_MODE = 'pp';
+const PP_START = '2026-12-14', PP_PER_ROUND = 5, PP_DUE_PER_ROUND = 3, PP_NEW_PER_DAY = 5, PP_MODE = 'pp';
 const PP_SOURCE = '過去分詞（常用不規則動詞，依使用頻率排序；例句自編）';
 const ppKey = row => 'pp:' + row.base;
 const ppRowOf = key => PAST_PARTICIPLE_ROWS.find(row => ppKey(row) === String(key || ''));
@@ -18,7 +19,7 @@ function ppQuestion(row) {
     ppKey(row), PP_MODE, 'existing', undefined, {source:PP_SOURCE, pastParticiple:true}];
 }
 
-// 這一回要出的過去分詞：錯題與到期複習優先，新動詞照頻率順序、每天最多 5 個。
+// 這一回要出的過去分詞：錯題與到期複習先排、最多 3 題，再加新動詞（照頻率順序、每天最多 5 個），空位由複習補滿。
 function ppPick(day, retest, takenToday) {
   if (day < PP_START || typeof PAST_PARTICIPLE_ROWS === 'undefined') return [];
   const evidence = vocabularyEvidence().filter(e => e.mode === PP_MODE);
@@ -30,7 +31,8 @@ function ppPick(day, retest, takenToday) {
   const due = rows.filter(x => x.status.priority < 0).sort((a, b) => a.status.priority - b.status.priority || a.i - b.i);
   const fresh = retest ? [] : rows.filter(x => !firstDay.has(ppKey(x.row)) && x.status.priority === 0)
     .slice(0, Math.max(0, PP_NEW_PER_DAY - startedToday - [...takenToday].filter(k => !firstDay.has(k)).length));
-  return [...due, ...fresh].slice(0, PP_PER_ROUND).map(x => x.row);
+  const first = due.slice(0, PP_DUE_PER_ROUND), news = fresh.slice(0, PP_PER_ROUND - first.length);
+  return [...first, ...news, ...due.slice(first.length)].slice(0, PP_PER_ROUND).map(x => x.row);
 }
 
 const ppBeforeSnapshot = poolMakeSnapshot;
