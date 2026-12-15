@@ -4,12 +4,19 @@
 // 證據：第 1 次作答＝首次獨立；答錯後看提示再答＝提示後（attempt 2, help 'hint'）。之後顯示完整算法。
 const MATH_REWARD_GEMS = 3;
 let mathUi = {set: null, pos: 0, phase: 'ask', last: null};
+// 12/15 改版：12/17 以後沒有寫好的題組，就用 math-gen.js 依紀錄換數字出題（出了就存進 S.math.gen，當天不再變）。
+const MATH_DAILY_COUNT = 5, MATH_RETEST_MAX = 3;
 
 function mathStore() {
   if (!S.math || S.math.version !== 1) S.math = {version: 1, runs: {}, claims: []};
+  if (!S.math.gen) S.math.gen = {};
+  if (!S.math.taught) S.math.taught = [];
   return S.math;
 }
-function mathSets() { return (typeof MATH_DAILY === 'object' && MATH_DAILY.sets) || []; }
+function mathSets() {
+  const fixed = (typeof MATH_DAILY === 'object' && MATH_DAILY.sets) || [], gen = S && S.math && S.math.gen ? Object.values(S.math.gen) : [];
+  return gen.length ? fixed.concat(gen.filter(g => !fixed.some(f => f.id === g.id))).sort((a, b) => a.date.localeCompare(b.date)) : fixed;
+}
 function mathSet(id) { return mathSets().find(s => s.id === id); }
 function mathRun(id) { return mathStore().runs[id] || null; }
 function mathDone(run, q) { return !!run && run.rows.some(r => r.q === q.id && (r.correct || r.attempt >= 2)); }
@@ -19,7 +26,80 @@ function mathComplete(set) { const r = mathRun(set.id); return !!r && set.questi
 // 今天的題組：日期＝今天那組；題目池沒補到今天時，改給最早還沒做完的一組。
 function mathToday() {
   const today = date(), sets = mathSets();
-  return sets.find(s => s.date === today) || sets.find(s => s.date > today && !mathComplete(s)) || null;
+  return sets.find(s => s.date === today) || sets.find(s => s.date > today && !mathComplete(s)) ||
+    (typeof MATH_GEN !== 'undefined' ? mathGenSet(today) : null);
+}
+function mathDay(iso) { return new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(iso)); }
+function mathAddDays(d, n) { return new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
+function mathConcept(q) { return typeof mathConceptOf === 'function' ? mathConceptOf(q) : String(q.unit || ''); }
+// 所有第一次作答（每題一筆），附觀念與台北日期，照時間排。
+function mathFirstRows() {
+  const out = [];
+  for (const run of Object.values(mathStore().runs)) {
+    const set = mathSet(run.id);
+    for (const r of run.rows) if (r.attempt === 1) {
+      const q = set && set.questions.find(x => x.id === r.q);
+      out.push({q: r.q, unit: r.unit, skill: r.skill, concept: r.concept || mathConcept(q || {unit: r.unit}), correct: r.correct, read: r.read || null, day: mathDay(r.time), time: r.time});
+    }
+  }
+  return out.sort((a, b) => a.time.localeCompare(b.time));
+}
+// 出當天的題組：①家長教過的觀念回測 ②錯題滿 3 天、14 天換數字回測（①②合計最多 3 題）③其餘從舊單元挑「比較久沒練＋比較常錯」的觀念。
+function mathGenSet(day) {
+  const st = mathStore(), id = 'math-' + day.replace(/-/g, '');
+  if (st.gen[id]) return st.gen[id];
+  const hist = mathFirstRows().filter(r => r.day < day), used = new Set(), picks = [];
+  for (const s of Object.values(st.gen)) for (const q of s.questions) if (q.retest) used.add(q.retest);
+  for (const t of st.taught) {
+    const key = 'taught:' + t.concept + ':' + t.time;
+    if (!used.has(key) && mathDay(t.time) < day && mathTemplatesFor(t.concept).length && picks.length < MATH_RETEST_MAX) picks.push({concept: t.concept, retest: key});
+  }
+  const due = [];
+  for (const r of hist) if (!r.correct) for (const n of [3, 14]) {
+    const key = r.q + '@' + n, d = mathAddDays(r.day, n);
+    if (d <= day && !used.has(key) && mathTemplatesFor(r.concept, r.unit).length) due.push({d, key, r});
+  }
+  due.sort((a, b) => a.d.localeCompare(b.d));
+  // 同一觀念一天最多回測 1 題，其餘留到之後（避免同一個不會的觀念一天連考好幾題）。
+  for (const x of due) { if (picks.length >= MATH_RETEST_MAX) break; if (!picks.some(p => p.concept === x.r.concept)) picks.push({concept: x.r.concept, unit: x.r.unit, retest: x.key}); }
+  const R = mathRng(mathSeed(id)), stat = {}, served = {};
+  for (const r of hist) { const t = stat[r.concept] ||= {n: 0, ok: 0, last: ''}; t.n++; if (r.correct) t.ok++; t.last = r.day; }
+  for (const s of Object.values(st.gen)) if (s.date < day) for (const q of s.questions) if (!served[q.concept] || served[q.concept] < s.date) served[q.concept] = s.date;
+  const gapOf = d => d ? (Date.parse(day) - Date.parse(d)) / 864e5 : 30;
+  const score = c => { const t = stat[c], last = [t && t.last, served[c]].filter(Boolean).sort().pop(); return gapOf(last) + (t ? 7 * (1 - t.ok / t.n) : 3) + R.next(); };
+  const concepts = [...new Set(MATH_GEN.map(t => t.concept))].filter(c => !picks.some(p => p.concept === c))
+    .map(c => [c, score(c)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  for (const c of concepts) { if (picks.length >= MATH_DAILY_COUNT) break; picks.push({concept: c}); }
+  const questions = picks.map((p, i) => {
+    const tpls = mathTemplatesFor(p.concept, p.unit), tpl = tpls[Math.floor(R.next() * tpls.length)];
+    return mathMakeQ(tpl, mathSeed(id + ':' + i + ':' + (p.retest || '')), 'g' + day.replace(/-/g, '').slice(2) + '-' + (i + 1), p.retest ? {retest: p.retest} : null);
+  });
+  const set = {id, date: day, note: '舊單元綜合：' + [...new Set(questions.map(q => q.concept))].join('、'), questions};
+  st.gen[id] = set;
+  return set;
+}
+// 同一觀念「第一次作答」連續答錯 3 題（不同題目）＝要家長教。家長按「已教過」後重新計算。
+function mathAlerts() {
+  const st = mathStore(), taught = {}, by = {};
+  for (const t of st.taught) if (!taught[t.concept] || t.time > taught[t.concept]) taught[t.concept] = t.time;
+  for (const r of mathFirstRows()) {
+    if (taught[r.concept] && r.time <= taught[r.concept]) continue;
+    const b = by[r.concept] ||= [];
+    if (r.correct) b.length = 0; else b.push(r);
+  }
+  return Object.entries(by).filter(([, b]) => b.length >= 3)
+    .map(([concept, b]) => ({concept, n: b.length, day: b[2].day, skills: [...new Set(b.map(x => x.skill))]}));
+}
+function mathTaught(concept) {
+  mathStore().taught.push({concept: String(concept), time: new Date().toISOString()});
+  save(); note('已記下：' + concept + ' 教過了，明天會換數字再考一題。'); render();
+}
+function mathParentPanel() {
+  const today = date(), list = mathAlerts(), red = list.filter(a => a.day < today), soon = list.filter(a => a.day >= today);
+  return '<section class="panel math-alert"><h2>數學：要你來教的觀念</h2>' +
+    (red.length ? red.map(a => '<div class="math-red"><b>🔴 ' + E(a.concept) + '</b>　連錯 ' + a.n + ' 題（' + E(a.skills.slice(0, 3).join('、')) + '）' +
+      btn('已教過', 'mathTaught(' + E(JSON.stringify(a.concept)) + ')') + '</div>').join('') : '<p class="muted">目前沒有連錯 3 題的觀念。</p>') +
+    (soon.length ? '<p class="muted">今天剛連錯 3 題：' + soon.map(a => E(a.concept)).join('、') + '（明天在這裡亮紅色）</p>' : '') + '</section>';
 }
 function mathMakeups() { const today = date(); return mathSets().filter(s => s.date < today && !mathComplete(s)); }
 
@@ -51,7 +131,7 @@ function mathStart(id) {
   const st = mathStore();
   if (!st.runs[id]) st.runs[id] = {id, date: set.date, started: new Date().toISOString(), rows: [], complete: false};
   const run = st.runs[id], pos = set.questions.findIndex(q => !mathDone(run, q));
-  mathUi = {set: id, pos: pos < 0 ? 0 : pos, phase: pos < 0 ? 'review' : mathTried(run, set.questions[pos]) ? 'retry' : 'ask', last: null};
+  mathUi = {set: id, pos: pos < 0 ? 0 : pos, phase: pos < 0 ? 'review' : mathTried(run, set.questions[pos]) ? 'retry' : 'ask', last: null, read: null};
   save(); page('lab');
 }
 function mathAnswer(choice) {
@@ -66,7 +146,8 @@ function mathAnswer(choice) {
     answer = parts.join('｜'); correct = q.parts.every((p, i) => mathPartOk(p, parts[i]));
   }
   const attempt = run.rows.filter(r => r.q === q.id).length + 1;
-  const row = {q: q.id, unit: q.unit, skill: q.skill, attempt, answer, correct, help: attempt > 1 ? 'hint' : 'none', time: new Date().toISOString()};
+  const row = {q: q.id, unit: q.unit, skill: q.skill, concept: mathConcept(q), attempt, answer, correct, help: attempt > 1 ? 'hint' : 'none', time: new Date().toISOString()};
+  if (attempt === 1 && mathUi.read && mathUi.read.done) row.read = {ask: mathUi.read.ask === 0, key: mathUi.read.key === 0};
   if (parts) row.parts = q.parts.map((p, i) => ({label: p.label, answer: parts[i], ok: mathPartOk(p, parts[i])}));
   run.rows.push(row);
   mathUi.last = row;
@@ -83,6 +164,7 @@ function mathNext() {
   const set = mathSet(mathUi.set), run = mathRun(mathUi.set);
   const next = set.questions.findIndex((q, i) => i > mathUi.pos && !mathDone(run, q));
   const any = next >= 0 ? next : set.questions.findIndex(q => !mathDone(run, q));
+  mathUi.read = null;
   if (any < 0) { mathUi.phase = 'finish'; } else { mathUi.pos = any; mathUi.phase = mathTried(run, set.questions[any]) ? 'retry' : 'ask'; mathUi.last = null; }
   mathScreen();
 }
@@ -98,13 +180,31 @@ function mathInputs(q, disabled) {
     ' onkeydown="if(event.key===\'Enter\')' + (i === q.parts.length - 1 ? 'mathAnswer()' : 'document.getElementById(\'math-in-' + (i + 1) + '\').focus()') + '"><em>' + E(p.unit || '') + '</em></label>').join('') + '</div>' +
     (disabled ? '' : btn('送出答案', 'mathAnswer()', 'primary'));
 }
+// 讀題先做一步：先選「題目問什麼」「關鍵條件」，再計算（家長 12/15）。選項順序每題固定打亂，正解是 read 陣列第 0 個。
+function mathReadOrder(q, k) { const R = mathRng(mathSeed(q.id + k)), o = [0, 1, 2]; for (let i = 2; i > 0; i--) { const j = Math.floor(R.next() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return o; }
+function mathReadPick(k, i) { if (mathUi.read && mathUi.read.done) return; mathUi.read = mathUi.read || {}; mathUi.read[k] = i; mathScreen(); }
+function mathReadCheck() {
+  if (!mathUi.read || mathUi.read.ask == null || mathUi.read.key == null) { note('兩題都先選一個'); return; }
+  mathUi.read.done = true; mathScreen();
+}
+function mathReadBlock(q) {
+  const r = mathUi.read || {}, done = r.done;
+  const row = (k, title) => '<p><b>' + title + '</b></p><div class="choices math-read">' + mathReadOrder(q, k).map(i => {
+    const cls = done ? (i === 0 ? ' class="ok"' : i === r[k] ? ' class="no"' : '') : r[k] === i ? ' class="picked"' : '';
+    return '<button' + cls + (done ? ' disabled' : '') + ' onclick="mathReadPick(\'' + k + '\',' + i + ')">' + (done && i === 0 ? '✅ ' : done && i === r[k] ? '❌ ' : '') + E(q.read[k][i]) + '</button>';
+  }).join('') + '</div>';
+  return '<aside class="feedback math-read-step"><h3>🔎 先讀題</h3>' + row('ask', '① 題目問什麼？') + row('key', '② 關鍵條件是哪一個？') +
+    (done ? '<p>' + (r.ask === 0 && r.key === 0 ? '讀對了，開始算！' : '看綠色的，再開始算。') + '</p>' : '<div class="actions">' + btn('確認', 'mathReadCheck()', 'primary') + '</div>') + '</aside>';
+}
 function mathQuestionScreen() {
   const set = mathSet(mathUi.set), run = mathRun(mathUi.set), q = set.questions[mathUi.pos], last = mathUi.last;
   const dots = set.questions.map((x, i) => '<i class="' + (mathDone(run, x) ? 'on' : '') + (i === mathUi.pos ? ' now' : '') + '"></i>').join('');
   let body = '<p class="question math-q">' + mathStem(q.stem) + '</p>';
   if (mathUi.phase === 'ask' || mathUi.phase === 'retry') {
     if (mathUi.phase === 'retry') body += '<aside class="feedback"><b>🔭 提示：</b>' + E(q.tip) + '</aside>';
-    body += mathInputs(q, false);
+    const reading = mathUi.phase === 'ask' && q.read && !mathTried(run, q);
+    if (reading) body += mathReadBlock(q);
+    if (!reading || mathUi.read && mathUi.read.done) body += mathInputs(q, false);
   } else if (mathUi.phase === 'hint') {
     body += mathInputs(q, true) + '<aside class="feedback"><h3>🔭 再想一下</h3><p>' + (last.parts && last.parts.some(p => p.ok) ? '有一格對了，另一格再檢查。' : '這次還不對。') + '</p><p><b>提示：</b>' + E(q.tip) + '</p></aside>' +
       '<div class="actions">' + btn('看提示再算一次', 'mathRetry()', 'primary') + '</div>';
@@ -143,7 +243,7 @@ function mathHome() {
     return '<article class="panel math-card"><div><small>' + E(s.date) + (s.date === date() ? ' · 今天' : s.date > date() ? ' · 加練' : ' · 補做') + '</small><h2>每日數學 5 題</h2><p>' + E(s.note || '') + '</p><progress value="' + n + '" max="5"></progress><p>' + n + ' / 5 題' + (c ? ' · 已完成' : '') + '</p></div>' +
       (c ? btn('看解說', "mathReview('" + s.id + "')") : btn(r ? '繼續 →' : '開始研究 →', "mathStart('" + s.id + "')", 'primary')) + '</article>';
   };
-  $('#app').innerHTML = '<section class="math-lab-home"><div class="panel math-hero"><small>RESEARCH INSTITUTE</small><h1>🔬 研究院</h1><p>每天 5 題數學，從學過的單元綜合出題：先複習錯過的考點，再加一點挑戰。完成一組得 ' + MATH_REWARD_GEMS + ' 寶石。</p></div>' +
+  $('#app').innerHTML = '<section class="math-lab-home"><div class="panel math-hero"><small>RESEARCH INSTITUTE</small><h1>🔬 研究院</h1><p>每天 5 題舊單元數學：先看懂「問什麼、關鍵條件」，再計算。錯過的觀念 3 天、14 天後換數字再考。完成一組得 ' + MATH_REWARD_GEMS + ' 寶石。</p></div>' +
     (today ? card(today) : '<section class="panel"><h2>今天的題目還沒準備好</h2><p>晚上整理好就會出現。</p></section>') +
     (make.length ? '<h2 class="math-sub">還沒做完的前幾天（選做）</h2>' + make.map(card).join('') : '') +
     (done.length ? '<details class="panel"><summary>做過的題組（' + done.length + ' 組，可看解說）</summary>' + done.map(r => { const s = mathSet(r.id); return s ? '<p>' + E(s.date) + '　' + s.questions.filter(q => mathFirst(r, q)?.correct).length + '/5 第一次答對　' + btn('看解說', "mathReview('" + s.id + "')") + '</p>' : ''; }).join('') + '</details>' : '') +
@@ -168,13 +268,22 @@ valid = function (s) {
   const m = s.math; if (!m) return true;
   return m.version === 1 && m.runs && typeof m.runs === 'object' && Object.values(m.runs).every(r => r && typeof r.id === 'string' && Array.isArray(r.rows) &&
     r.rows.every(x => x && typeof x.q === 'string' && typeof x.correct === 'boolean' && Number.isInteger(x.attempt))) &&
-    Array.isArray(m.claims) && m.claims.every(c => c && typeof c.set === 'string' && c.gems === MATH_REWARD_GEMS) && new Set(m.claims.map(c => c.set)).size === m.claims.length;
+    Array.isArray(m.claims) && m.claims.every(c => c && typeof c.set === 'string' && c.gems === MATH_REWARD_GEMS) && new Set(m.claims.map(c => c.set)).size === m.claims.length &&
+    (m.gen === undefined || !!m.gen && typeof m.gen === 'object' && Object.values(m.gen).every(g => g && typeof g.id === 'string' && typeof g.date === 'string' && Array.isArray(g.questions) &&
+      g.questions.every(q => q && typeof q.id === 'string' && Array.isArray(q.parts) && Array.isArray(q.steps)))) &&
+    (m.taught === undefined || Array.isArray(m.taught) && m.taught.every(t => t && typeof t.concept === 'string' && typeof t.time === 'string'));
 };
 
 // 上方分頁加「研究院」（在家長管理前面）。
 if (typeof SOLO_TOP_NAV !== 'undefined' && !SOLO_TOP_NAV.some(x => x[0] === '研究院')) SOLO_TOP_NAV.splice(2, 0, ['研究院', "page('lab')", ['lab']]);
 const mathRenderBase = render;
 render = function () {
+  if (view === 'archive') {
+    mathRenderBase();
+    const first = $('#app') && $('#app').firstElementChild;
+    if (first) first.insertAdjacentHTML('afterend', mathParentPanel());
+    return;
+  }
   if (view !== 'lab') return mathRenderBase();
   save(); mathScreen();
   if (typeof soloTopNav === 'function') soloTopNav();
