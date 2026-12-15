@@ -4,7 +4,7 @@
 // 證據：第 1 次作答＝首次獨立；答錯後看提示再答＝提示後（attempt 2, help 'hint'）。之後顯示完整算法。
 const MATH_REWARD_GEMS = 3;
 let mathUi = {set: null, pos: 0, phase: 'ask', last: null};
-// 12/15 改版：12/17 以後沒有寫好的題組，就用 math-gen.js 依紀錄換數字出題（出了就存進 S.math.gen，當天不再變）。
+// 12/15 改版：12/16 起（家長 12/15 下午改）沒有寫好的題組，就用 math-gen.js 依紀錄換數字出題（出了就存進 S.math.gen，當天不再變）。
 const MATH_DAILY_COUNT = 5, MATH_RETEST_MAX = 3;
 
 function mathStore() {
