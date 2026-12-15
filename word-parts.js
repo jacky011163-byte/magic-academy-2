@@ -6,11 +6,14 @@
 //   - 整字記的字答錯時，提醒這個字拆不開，用例句記。
 // 新的一批英檢中級字加進題目池時，要在這裡補上它們的拆法（不放官方字表本身）。
 const WORD_PART_GROUPS = {
-  ful: {part: '-ful', rule: '充滿…的、有…的（多半是形容詞）', words: 'meaningful、handful、helpful'},
+  ful: {part: '-ful', rule: '充滿…的、有…的（多半是形容詞）', words: 'meaningful、handful、helpful、careful'},
   less: {part: '-less', rule: '沒有…的', words: 'useless、regardless、careless'},
-  ness: {part: '-ness', rule: '把形容詞變成名詞（…的性質）', words: 'goodness、illness、kindness'},
+  ness: {part: '-ness', rule: '把形容詞變成名詞（…的性質）', words: 'goodness、illness、kindness、happiness、darkness'},
   y: {part: '-y', rule: '加在名詞或動詞後面，變成「有…的」', words: 'guilty、mighty、scary、wealthy、worthy'},
   ly: {part: '-ly', rule: '加在形容詞後面變成「…地」；少數字意思會變，要特別記', words: 'exactly、fully、highly、lately'},
+  un: {part: 'un-', prefix: true, rule: '放在字前面，意思變成「不…；相反」', words: 'unhappy、unlock'},
+  dis: {part: 'dis-', prefix: true, rule: '放在字前面，意思變成「不…；相反」', words: 'dislike、disagree'},
+  mis: {part: 'mis-', prefix: true, rule: '放在字前面，意思變成「錯誤地…」', words: 'mistake、misunderstand'},
   person: {part: '-er／-or／-ee', rule: '-er、-or＝做這件事的人；-ee＝被…的人', words: 'consumer、editor、founder、employee'}
 };
 // 單字 → [組別, 基礎字（意思）, 整個字的意思, 補充]；組別 whole＝整字記。
@@ -20,6 +23,16 @@ const WORD_PARTS = {
   illness: ['ness', 'ill（生病的）', '疾病', ''],
   kindness: ['ness', 'kind（親切的）', '仁慈；好心', ''],
   meaningful: ['ful', 'meaning（意義）', '有意義的', ''],
+  happiness: ['ness', 'happy（快樂的）', '快樂；幸福', '拼法：happy 的 y 要改成 i 再加 ness。'],
+  darkness: ['ness', 'dark（黑暗的）', '黑暗', ''],
+  careful: ['ful', 'care（小心）', '小心的', '-ful 只有一個 l。'],
+  helpful: ['ful', 'help（幫助）', '有幫助的', '-ful 只有一個 l。'],
+  unhappy: ['un', 'happy（快樂的）', '不快樂的', ''],
+  unlock: ['un', 'lock（鎖上）', '打開（鎖）', 'un- 加在動詞前面是「做相反的動作」。'],
+  dislike: ['dis', 'like（喜歡）', '不喜歡', ''],
+  disagree: ['dis', 'agree（同意）', '不同意', ''],
+  mistake: ['mis', 'take（拿）', '錯誤', '拿錯了，就是「錯誤」。'],
+  misunderstand: ['mis', 'understand（了解）', '誤會；誤解', ''],
   regardless: ['less', 'regard（考慮）', '不管；無論如何', '常用 regardless of…（不管…）。'],
   useless: ['less', 'use（用處）', '沒用的', ''],
   guilty: ['y', 'guilt（罪過、內疚）', '內疚的；有罪的', ''],
@@ -69,7 +82,7 @@ function wordPartsOf(word) {
 function wordPartsLine(word) {
   const p = wordPartsOf(word), g = p && WORD_PART_GROUPS[p.group];
   if (!g) return '';
-  return '🧩 拆一拆：' + p.base + ' ＋ ' + g.part + ' → ' + word + '＝' + p.meaning + '。' + (p.extra ? p.extra : '');
+  return '🧩 拆一拆：' + (g.prefix ? g.part + ' ＋ ' + p.base : p.base + ' ＋ ' + g.part) + ' → ' + word + '＝' + p.meaning + '。' + (p.extra ? p.extra : '');
 }
 function wordPartsCard(group) {
   const g = WORD_PART_GROUPS[group];
