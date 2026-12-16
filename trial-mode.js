@@ -1,0 +1,68 @@
+'use strict';
+// 試做模式（家長 12/17）：網址加上 ?trial=<40 碼 commit>，就用正式網站的版面，
+// 從 jsDelivr 載入那個還沒發布的版本來試做。
+// - 練習紀錄只放在這一頁的記憶體裡：可以讀一份這台裝置原本的存檔當起點，但絕不寫回。
+// - localStorage 換成記憶體版本，所以不會讀到自動回傳的金鑰，也不會同步任何資料。
+// - 沒有 ?trial=，或格式不對，這個檔案什麼都不做。
+(function () {
+  let sha = '';
+  try { sha = new URLSearchParams(location.search).get('trial') || ''; } catch (e) { sha = ''; }
+  if (!/^[0-9a-f]{40}$/.test(sha)) { window.TZ_TRIAL = null; return; }
+
+  const memory = () => {
+    const m = new Map();
+    return {
+      getItem: k => (m.has(String(k)) ? m.get(String(k)) : null),
+      setItem: (k, v) => { m.set(String(k), String(v)); },
+      removeItem: k => { m.delete(String(k)); },
+      clear: () => m.clear(),
+      key: i => [...m.keys()][i] ?? null,
+      get length() { return m.size; }
+    };
+  };
+  try { Object.defineProperty(window, 'localStorage', { value: memory(), configurable: true }); } catch (e) {}
+  try { Object.defineProperty(window, 'sessionStorage', { value: memory(), configurable: true }); } catch (e) {}
+
+  const base = 'https://cdn.jsdelivr.net/gh/jacky011163-byte/magic-academy-2@' + sha + '/';
+  const strip = u => String(u || '').split('?')[0].split('#')[0];
+  const safeFile = f => /^[A-Za-z0-9_\-./]+$/.test(f) && !f.includes('..') && !/^[a-z]+:/i.test(f) && !f.startsWith('/');
+
+  window.TZ_TRIAL = {
+    sha,
+    // 讀那個版本的 index.html，照它的順序換上樣式表，回傳要載入的遊戲腳本。
+    async scripts() {
+      const res = await fetch(base + 'index.html', { cache: 'no-store' });
+      if (!res.ok) throw Error('trial_index_' + res.status);
+      const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+      const css = [...doc.querySelectorAll('link[rel="stylesheet"]')].map(n => strip(n.getAttribute('href'))).filter(safeFile);
+      const js = [...doc.querySelectorAll('script[type="text/tingzhen-game"]')].map(n => strip(n.getAttribute('src'))).filter(safeFile);
+      if (!js.length) throw Error('trial_no_scripts');
+      for (const old of document.querySelectorAll('link[rel="stylesheet"]')) old.remove();
+      for (const f of css) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = base + f; document.head.append(l); }
+      return js.map(f => base + f);
+    },
+    // 起點：這台裝置原本的存檔（只讀）；之後的變動只留在記憶體。
+    backend(real) {
+      let head, meta, loaded = false;
+      const load = async () => {
+        if (loaded) return; loaded = true;
+        try { const r = await real.read(); if (r.head && typeof r.head.text === 'string') head = { revision: 1, text: r.head.text }; meta = r.meta; } catch (e) { head = undefined; }
+      };
+      return {
+        async read() { await load(); return { head: head ? { revision: head.revision, text: head.text } : undefined, meta }; },
+        async commit(expected, text) { await load(); if ((head?.revision || 0) !== expected) throw Error('local_revision_conflict'); head = { revision: expected + 1, text }; return head.revision; },
+        async meta(v) { meta = v; }
+      };
+    }
+  };
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const bar = document.createElement('div');
+    bar.id = 'tzTrialBar'; bar.setAttribute('role', 'status');
+    bar.style.cssText = 'position:sticky;top:0;z-index:9999;background:#7a1f2b;color:#fff;padding:8px 12px;font-size:14px;line-height:1.45;text-align:center';
+    bar.append('試做模式：還沒發布的版本（' + sha.slice(0, 7) + '），練習紀錄不會保存，也不會改到孩子的紀錄。');
+    const a = document.createElement('a'); a.href = location.pathname; a.textContent = '回到正式網站'; a.style.cssText = 'color:#fff;margin-left:8px;text-decoration:underline';
+    bar.append(a);
+    document.body.prepend(bar);
+  });
+})();
