@@ -30,7 +30,7 @@ const lit = (file, name) => fs.existsSync(path.join(ROOT, file)) ? literal(read(
 
 const AR = lit('article-rights-data.js', 'ARTICLE_RIGHTS');
 if (!AR?.items) { console.log('✗ 找不到 article-rights-data.js 的 ARTICLE_RIGHTS'); process.exit(1); }
-const LICENSES = ['公有領域', '自編', '私人教材', '待審核'];
+const LICENSES = ['公有領域', '自編', '家長同意公開', '私人教材', '待審核'];
 const FIELDS = ['title', 'author', 'url', 'edition', 'license', 'publicFrom'];
 
 // 1. 每筆權利紀錄的欄位
@@ -61,7 +61,7 @@ for (const p of passages) {
   const r = AR.items[p.id], where = p.file + ' ' + p.id + '〈' + p.title + '〉';
   if (seen.has(p.id)) errors.push(where + '：文章編號重複'); seen.add(p.id);
   if (!r) { errors.push(where + '：沒有著作權紀錄（先在 article-rights-data.js 補作者、來源、版本、授權、可公開日期）'); continue; }
-  const open = r.license === '自編' || (r.license === '公有領域' && (r.publicFrom === '古籍' || r.publicFrom <= TODAY));
+  const open = r.license === '自編' || (r.license === '家長同意公開' && /家長 \d+\/\d+ 決定/.test(r.note || '')) || (r.license === '公有領域' && (r.publicFrom === '古籍' || r.publicFrom <= TODAY));
   const hasText = !!String(p.text || '').trim();
   if (!open && hasText) errors.push(where + '：授權「' + r.license + '」' + (r.publicFrom ? '（可公開日期 ' + r.publicFrom + '）' : '') + '，不得放全文，改成私人教材');
   if (!open && !p.priv) errors.push(where + '：不可公開的文章要標 privateArticle: true，題目才會等家長匯入');
