@@ -1,6 +1,6 @@
 'use strict';
-// 英檢題型聽力。家長 12/12「開始做」（二四六）；12/16 家長選「每天都有聽力」：一三五也出，每回 4 題，週日休息。
-// 二四六每回 8 題（看圖辨義、問答、簡短對話、簡短談話各 2 題），一三五每回 4 題（各 1 題）；可重播，記錄播放次數。
+// 英檢題型聽力。家長 12/12「開始做」（二四六）；12/16 家長選「每天都有聽力」：週一到週六每天 8 題，週日休息。
+// 每回 8 題（看圖辨義、問答、簡短對話、簡短談話各 2 題）；可重播，記錄播放次數。
 // 現在是寬鬆期：題目與選項都印出來、播放不限次數；M3 起改成照正式考試播放（另行調整）。
 // 自成一項，不走 quest 引擎，避免把聽力題算進文法回測證據。
 const LISTEN_PARTS = [['picture', '看圖辨義'], ['response', '問答'], ['dialogue', '簡短對話'], ['talk', '簡短談話']];
@@ -14,7 +14,7 @@ function listenDay() { return poolDay(missionDate()); }
 function listenToday(day = listenDay()) {
   return poolDate(day) && new Date(day + 'T00:00:00Z').getUTCDay() !== 0 && listenBank().length > 0;
 }
-function listenPerPart(day = listenDay()) { return poolMix2Day(day) ? LISTEN_PER_PART : 1; }
+function listenPerPart() { return LISTEN_PER_PART; } // 家長 12/16：每天都 8 題（原本一三五 4 題）
 function listenRuns(day = listenDay()) { return listenStore().runs.filter(r => r.day === day); }
 function listenCurrent(day = listenDay()) { return listenRuns(day).at(-1) || null; }
 function listenFirstRows(run) { return run.items.map((_, i) => run.rows.find(r => r.q === i)).filter(Boolean); }
