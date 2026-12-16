@@ -8,20 +8,24 @@
  document.head.append(cover);document.documentElement.classList.add('tz-loading');
  const wait=document.createElement('section');wait.id='tzLoading';wait.className='panel';wait.setAttribute('role','status');wait.textContent='正在讀取存檔，請稍候…';app.before(wait);
  const uncover=()=>{document.documentElement.classList.remove('tz-loading');wait.remove()};
- const state=s=>{const el=document.querySelector('#saved');if(el)el.textContent=s.error?'儲存未成功：請保留分頁並匯出備份':s.pending?'● 正在保存本機完整紀錄':s.active?'● 已保存於此裝置':'正在準備本機存檔';};
+ const trial=window.TZ_TRIAL||null;
+ const state=s=>{const el=document.querySelector('#saved');if(el)el.textContent=trial?'試做模式：不保存':s.error?'儲存未成功：請保留分頁並匯出備份':s.pending?'● 正在保存本機完整紀錄':s.active?'● 已保存於此裝置':'正在準備本機存檔';};
  try{
-  window.DurableStore=createDurableStore(createIndexedSaveBackend(indexedDB),key=>localStorage.getItem(key),state);
+  // 試做模式（trial-mode.js）：存檔只放記憶體，原本的存檔只讀不寫。
+  const backend=trial?trial.backend(createIndexedSaveBackend(indexedDB)):createIndexedSaveBackend(indexedDB);
+  window.DurableStore=createDurableStore(backend,key=>localStorage.getItem(key),state);
   await DurableStore.init();
   window.addEventListener('beforeunload',e=>{const s=DurableStore.status();if(s.pending||s.error){e.preventDefault();e.returnValue=''}});
   const original=DurableStore.initial();
   const savedMission=original ? JSON.parse(original).campaign?.activeMissionDay : null;
   const loadGameScript=src=>new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=()=>{s.remove();reject(Error('game_script_load_failed'))};document.body.append(s)});
   // 網站剛更新時，CDN 或瀏覽器可能暫時給新檔 404；重試兩次並繞過快取，避免整站卡住。
-  for(const node of document.querySelectorAll('script[type="text/tingzhen-game"]')){for(let attempt=0;;attempt++){try{await loadGameScript(attempt?node.src+(node.src.includes('?')?'&':'?')+'retry='+Date.now():node.src);break}catch(err){if(attempt>=2){console.error('game script failed',node.src);throw err}await new Promise(r=>setTimeout(r,1500*(attempt+1)))}}}
+  const sources=trial?await trial.scripts():[...document.querySelectorAll('script[type="text/tingzhen-game"]')].map(node=>node.src);
+  for(const src of sources){for(let attempt=0;;attempt++){try{await loadGameScript(attempt?src+(src.includes('?')?'&':'?')+'retry='+Date.now():src);break}catch(err){if(attempt>=2){console.error('game script failed',src);throw err}await new Promise(r=>setTimeout(r,1500*(attempt+1)))}}}
   if((original&&!valid(JSON.parse(original)))||!valid(S))throw Error('save_validation_failed');
   loadValidationFailed=false;saving=true;
   if (typeof enableReviewedMissions === 'function') enableReviewedMissions(savedMission);
   await DurableStore.activate(valid);walletRecoveryMessage='';render();const n=document.querySelector('#notice');if(n)n.style.display='none';/* 載入途中的存檔格式提醒是誤報（後面的腳本還沒載入），驗證通過就收起 */uncover();await DurableStore.flush();
   window.dispatchEvent(new Event('tingzhen-storage-ready'));
- }catch(e){uncover();const panel=document.createElement('section');panel.className='panel';panel.setAttribute('role','alert');panel.textContent='本機存檔尚未安全就緒（'+e.message+'）。請保留分頁與JSON備份，由家長協助；未清除舊資料。';document.body.prepend(panel);state({error:e.message});}
+ }catch(e){uncover();const panel=document.createElement('section');panel.className='panel';panel.setAttribute('role','alert');panel.textContent=trial?'試做版沒有載入成功（'+e.message+'）。請確認網路，或回到一般網址；孩子的紀錄沒有被改動。':'本機存檔尚未安全就緒（'+e.message+'）。請保留分頁與JSON備份，由家長協助；未清除舊資料。';document.body.prepend(panel);state({error:e.message});}
 })();
