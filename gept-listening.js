@@ -1,6 +1,6 @@
 'use strict';
-// 英檢題型聽力（組成 2：二四六）。家長 12/12「開始做」。
-// 每回 8 題：看圖辨義、問答、簡短對話、簡短談話各 2 題；可重播，記錄播放次數。
+// 英檢題型聽力。家長 12/12「開始做」（二四六）；12/16 家長選「每天都有聽力」：週一到週六每天 8 題，週日休息。
+// 每回 8 題（看圖辨義、問答、簡短對話、簡短談話各 2 題）；可重播，記錄播放次數。
 // 現在是寬鬆期：題目與選項都印出來、播放不限次數；M3 起改成照正式考試播放（另行調整）。
 // 自成一項，不走 quest 引擎，避免把聽力題算進文法回測證據。
 const LISTEN_PARTS = [['picture', '看圖辨義'], ['response', '問答'], ['dialogue', '簡短對話'], ['talk', '簡短談話']];
@@ -11,7 +11,10 @@ function listenStore() { return S.geptListening || (S.geptListening = {version: 
 function listenBank() { return typeof GEPT_LISTEN_BANK === 'undefined' ? [] : GEPT_LISTEN_BANK; }
 function listenItem(id) { return listenBank().find(x => x.id === id) || null; }
 function listenDay() { return poolDay(missionDate()); }
-function listenToday(day = listenDay()) { return poolMix2Day(day) && listenBank().length > 0; }
+function listenToday(day = listenDay()) {
+  return poolDate(day) && new Date(day + 'T00:00:00Z').getUTCDay() !== 0 && listenBank().length > 0;
+}
+function listenPerPart() { return LISTEN_PER_PART; } // 家長 12/16：每天都 8 題（原本一三五 4 題）
 function listenRuns(day = listenDay()) { return listenStore().runs.filter(r => r.day === day); }
 function listenCurrent(day = listenDay()) { return listenRuns(day).at(-1) || null; }
 function listenFirstRows(run) { return run.items.map((_, i) => run.rows.find(r => r.q === i)).filter(Boolean); }
@@ -30,7 +33,7 @@ function listenShuffle(list) {
   return a;
 }
 // 選題：每種題型先放 1 題「以前第一次答錯」的回測，再補沒做過的；今天已出過的不再出。
-// 第一回（lap 0）若新題與回測都不夠，就拿最久以前做過的題目補上，讓二四六每天都有聽力。
+// 第一回（lap 0）若新題與回測都不夠，就拿最久以前做過的題目補上，讓有聽力的日子每天都有題目。
 function listenPick(day, lap) {
   const history = listenHistory(), usedToday = new Set(listenRuns(day).flatMap(r => r.items.map(x => x.id)));
   const picked = [];
@@ -39,11 +42,12 @@ function listenPick(day, lap) {
     const review = listenShuffle(pool.filter(x => history.get(x.id)?.correct === false && history.get(x.id).day < day));
     const fresh = listenShuffle(pool.filter(x => !history.has(x.id)));
     const take = [...review.slice(0, 1), ...fresh, ...review.slice(1)];
-    if (lap === 0 && take.length < LISTEN_PER_PART) {
+    const per = listenPerPart(day);
+    if (lap === 0 && take.length < per) {
       const old = pool.filter(x => history.has(x.id) && !take.includes(x)).sort((a, b) => history.get(a.id).day.localeCompare(history.get(b.id).day));
       take.push(...old);
     }
-    picked.push(...take.slice(0, LISTEN_PER_PART));
+    picked.push(...take.slice(0, per));
   }
   return picked.map(x => ({id: x.id, order: listenShuffle(x.options.map((_, i) => i))}));
 }
@@ -193,17 +197,17 @@ render = function () {
   document.head.appendChild(s);
 })();
 
-// ---- 首頁：二四六才在「今天的英文冒險」加一格「聽力」
+// ---- 首頁：週一到週六在「今天的英文冒險」加一格「聽力」
 function listenCardHTML() {
   const day = listenDay(), runs = listenRuns(day), cur = runs.at(-1);
   const active = cur && !cur.complete ? cur : null;
   const lap = active ? active.lap : runs.length;
   const can = listenCanStart(day);
   const n = active ? new Set(active.rows.filter(r => r.attempt === 1).map(r => r.q)).size : 0;
-  const max = active ? active.items.length : LISTEN_PARTS.length * LISTEN_PER_PART;
+  const max = active ? active.items.length : LISTEN_PARTS.length * listenPerPart(day);
   const done = !can;
   const state = done ? 'complete' : n ? 'current' : 'waiting';
-  return itemCard({title: '聽力', desc: '8題', n: done ? max : n, max, done, state, lap: done ? Math.max(0, lap - 1) : lap,
+  return itemCard({title: '聽力', desc: max + '題', n: done ? max : n, max, done, state, lap: done ? Math.max(0, lap - 1) : lap,
     action: 'listenStart()', note: done && runs.length ? '今天的新題目用完了，明天再來' : ''});
 }
 const listenBeforeEnglishHub = focusedEnglishHub;
@@ -219,7 +223,7 @@ focusedEnglishHub = function (...args) {
   return html + '<section class="panel focus-daily" aria-label="聽力"><div class="focus-task-grid">' + card + '</div></section>';
 };
 
-// ---- 完成判斷：二四六要做完一回聽力，才算完成今天的英文（規則：組成 2 另含英檢聽力）。
+// ---- 完成判斷：有聽力的日子（週一到週六）要做完一回聽力，才算完成今天的英文。
 function listenDayResolved(day = listenDay()) {
   if (!listenToday(day)) return true;
   if (listenRuns(day).some(r => r.complete)) return true;
@@ -234,7 +238,7 @@ parentReport = function (d = date()) {
   const r = listenParentReport(d);
   const dayRuns = listenStore().runs.filter(x => x.day === (r.date || d));
   if (!dayRuns.length) return r;
-  const lines = ['\n【英檢聽力（二四六）】'];
+  const lines = ['\n【英檢聽力】'];
   for (const run of dayRuns) {
     const first = listenFirstRows(run);
     const byPart = LISTEN_PARTS.map(([k, t]) => {
