@@ -44,6 +44,7 @@ disable-model-invocation: true
 | `index.html` 重複登記同一支程式 | ✗ 錯誤 |
 | 題目缺少 `verify.check`（舊格式 `verify.gpt` 仍相容；`retired` 清單不算題目） | ✗ 錯誤 |
 | 題目編號重複、答案不在選項內、選項重複 | ✗ 錯誤 |
+| 國文文章沒有著作權紀錄、可公開日期算錯，或沒確認可公開的文章附了全文（`.claude/scripts/check-article-rights.mjs`） | ✗ 錯誤 |
 | 變更的 `.js` 語法錯誤 | ✗ 錯誤 |
 | 變更中出現不該進公開倉庫的路徑（`coach/`、`sync/`、`inbox/`、`raw/`、`Hongdou_*`、存檔 json） | ✗ 錯誤 |
 | 疑似金鑰（GitHub、API、AWS、私鑰） | ✗ 錯誤 |

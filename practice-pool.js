@@ -67,11 +67,14 @@ function poolEntryError(item) {
   }
   if (POOL_KINDS.includes(kind)) {
     const questions = item.questions;
-    if (!poolText(item.title)||!poolText(item.text)||!poolList(item.readingFocus)||!item.readingFocus.length ||
+    // 私人教材篇章：公開題庫只留題目，文章只在家長裝置（private-materials.js），所以 text 必須是空的、不比對原文依據。
+    const privateArticle = item.privateArticle === true;
+    if (item.privateArticle !== undefined && (!privateArticle || item.text !== '')) return '私人教材篇章不能附文章內容';
+    if (!poolText(item.title)||(!privateArticle&&!poolText(item.text))||!poolList(item.readingFocus)||!item.readingFocus.length ||
         !poolText(item.level?.length)||!poolText(item.level?.genre) ||
         !Array.isArray(questions)||questions.length!==5||new Set(questions.map(q=>q?.stem)).size!==5 ||
         questions.some(q=>!poolText(q?.stem)||!poolText(q.skill)||!poolText(q.explain)||!poolText(q.subSkill)||
-          !poolText(q.evidenceLine)||!item.text.replace(/\s+/g,' ').includes(q.evidenceLine.replace(/\s+/g,' ').trim())||
+          !poolText(q.evidenceLine)||(!privateArticle&&!item.text.replace(/\s+/g,' ').includes(q.evidenceLine.replace(/\s+/g,' ').trim()))||
           !poolList(q.options)||q.options.length!==4||new Set(q.options.map(v=>v.trim())).size!==4||
           !Number.isInteger(q.answer)||q.answer<0||q.answer>3) ||
         questions.filter(q=>item.readingFocus.includes(q.subSkill)).length<2 ||
@@ -333,6 +336,11 @@ function poolSnapshotRefs(round) {
 }
 
 
+// 私人教材篇章只有在這台裝置匯入文章後才出題。
+function poolPrivateReady(p) {
+  return p.privateArticle!==true||(typeof privateArticleHas==='function'&&privateArticleHas(p.itemId));
+}
+
 function poolAvailableReading(kind, selector, pool) {
   const {englishReadings,sessions,runs,evidence}=selector.history;
   const seen=new Set(), texts=new Set(), titles=new Set(), lastRead=new Map();
@@ -375,7 +383,7 @@ function poolAvailableReading(kind, selector, pool) {
   const latest=new Set([...weak,...recent.filter(e=>e.day===recent[0]?.day).map(e=>e.family.split(':').at(-1))]);
   const score=focus=>(focus||[]).filter(s=>latest.has(s)).length;
   const active=poolItems(pool).filter(p=>p.kind===kind&&selector.eligible(p))
-    .map(p=>({...p,id:p.itemId,pool:poolDescriptor(p,pool)})).filter(fresh)
+    .filter(poolPrivateReady).map(p=>({...p,id:p.itemId,pool:poolDescriptor(p,pool)})).filter(fresh)
     .sort((a,b)=>a.tier-b.tier||a.priority-b.priority||score(b.readingFocus)-score(a.readingFocus)||a.id.localeCompare(b.id));
   const fallback=kind==='英文閱讀'?
     [...EXAM_READINGS.filter(p=>p.dailyQ?.length===5).map(p=>({id:p.id,edition:p.editionOf,title:p.title,text:p.text,raw:p,
@@ -383,16 +391,16 @@ function poolAvailableReading(kind, selector, pool) {
     ...EN_SOURCE_READINGS.filter(p=>p.q?.length===5).map(p=>({id:p.id,title:p.title,raw:p,external:true,focus:[]}))]:
     cn60Passages.filter(p=>p.kind===kind).map(p=>({...p,focus:p.items.map(row=>row[0])}));
   const uniqueActive=new Map();
-  for(const p of active) if(!uniqueActive.has(poolNormalize(p.text))) uniqueActive.set(poolNormalize(p.text),p);
+  for(const p of active) if(!uniqueActive.has(poolNormalize(p.text)||p.id)) uniqueActive.set(poolNormalize(p.text)||p.id,p);
   const unique=new Map();
   for(const p of fallback.filter(fresh).sort((a,b)=>score(b.focus)-score(a.focus))) {
     if(!unique.has(p.edition||p.id)) unique.set(p.edition||p.id,p);
   }
-  const activeText=new Set(active.map(p=>poolNormalize(p.text)));
+  const activeText=new Set(active.map(p=>poolNormalize(p.text)).filter(Boolean));
   // 已讀再練：沒有新文章時，改出「最久以前讀過」的篇章（今天讀過的不出），並標記已讀再練。
   const day=selector.day||date();
   const retired=new Set(pool?.retired?.map(r=>r.itemId)||[]);
-  const readPool=poolItems(pool).filter(p=>p.kind===kind&&poolVerified(p)&&!retired.has(p.itemId))
+  const readPool=poolItems(pool).filter(p=>p.kind===kind&&poolVerified(p)&&!retired.has(p.itemId)&&poolPrivateReady(p))
     .map(p=>({...p,id:p.itemId,pool:poolDescriptor(p,pool)}));
   const rereadMap=new Map();
   // 今天已讀過的篇章排在最後，只在完全沒有其他已讀篇時才用（避免整篇缺題）。

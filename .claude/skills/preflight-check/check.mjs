@@ -146,7 +146,17 @@ const baseExists = tryGit('rev-parse', '--verify', '-q', base0) !== null;
 const base = baseExists ? (tryGit('merge-base', base0, 'HEAD') || base0).trim() : 'HEAD';
 if (!baseExists) warns.push(`找不到基準 ${base0}，改與 HEAD 比較（只看尚未提交的變更）`);
 
-for (const [name, fn] of [['index.html', checkIndex], ['題目池', checkPool], ['變更內容', () => checkChanges(base)]]) {
+// 文章著作權：每篇國文文章都要有權利紀錄，沒有確認可公開的文章不能附全文（.claude/scripts/check-article-rights.mjs）
+function checkRights() {
+  try {
+    execFileSync(process.execPath, [join(root, '.claude/scripts/check-article-rights.mjs')], { cwd: root, encoding: 'utf8', stdio: 'pipe' });
+  } catch (e) {
+    const lines = String(e.stdout || e.message).split('\n').filter(l => l.startsWith('✗'));
+    errors.push('文章著作權檢查未通過：' + (lines.slice(0, 5).join('；') || e.message));
+  }
+}
+
+for (const [name, fn] of [['index.html', checkIndex], ['題目池', checkPool], ['文章著作權', checkRights], ['變更內容', () => checkChanges(base)]]) {
   try { fn(); } catch (e) { errors.push(`${name}檢查失敗：${e.message}`); }
 }
 
