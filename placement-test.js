@@ -74,19 +74,8 @@ function startPlacementTest() {
 
 function placementPanel() {
   const done = placementDone();
-  if (done) {
-    const days = (Date.parse(date()) - Date.parse(String(done.ended || done.date).slice(0, 10))) / 864e5;
-    if (!(days < PLACEMENT_SHOW_RESULT_DAYS)) return '';
-    const sum = placementSummary(done);
-    return '<section class="panel focus-daily" aria-label="定位測驗結果">' +
-      itemHeader('森林學院 · 第一次能力檢核', '文法定位結果', sum.right + ' / ' + sum.total).replace('<small> 項完成</small>', '<small> 第一次就答對</small>') +
-      // 家長 12/12 選擇：需要加強的類別點一下就讀那張文法卡（grammar-cards.js）。
-      (sum.weak.length ? '<p>需要加強（點一下讀文法卡）：</p><div class="gc-links">' + sum.weak.map(c =>
-        btn('📘 ' + placementLabel(c.cat) + ' ' + c.right + '/' + c.total, "openGrammarCard('" + c.cat + "')")).join('') + '</div>' :
-        '<p>15 類文法第一次就全部答對。</p>') +
-      (sum.strong.length ? '<p class="focus-quiet">已經掌握：' + sum.strong.map(c => E(placementLabel(c.cat))).join('、') + '</p>' : '') +
-      '<div class="actions">' + btn('全部文法卡', 'openGrammarCardList()') + '</div></section>';
-  }
+  // 英文定位結果只給家長看（家長 12/16）：孩子的英文首頁做完定位就不再顯示結果，改放在「家長管理」頁。
+  if (done) return '';
   const a = placementInProgress(), total = a ? questions(a).length : placementItems().length;
   if (!total) return '';
   const n = a ? new Set(a.rows.filter(r => (r.attempt ?? 1) === 1).map(r => r.q)).size : 0;
@@ -95,6 +84,20 @@ function placementPanel() {
     '<div class="focus-task-grid">' + itemCard({title: '文法定位', desc: '30題',
       n: Math.min(n, total), max: total, done: false, lap: 0, state: n ? 'current' : 'next', action: 'startPlacementTest()',
       note: ''}) + '</div></section>';
+}
+
+function placementResultPanel(done) {
+  {
+    const sum = placementSummary(done);
+    return '<section class="panel" aria-label="文法定位結果">' +
+      '<h2>英文文法定位結果（' + sum.right + ' / ' + sum.total + ' 第一次就答對）</h2>' +
+      // 家長 12/12 選擇：需要加強的類別點一下就讀那張文法卡（grammar-cards.js）。
+      (sum.weak.length ? '<p>需要加強（點一下讀文法卡）：</p><div class="gc-links">' + sum.weak.map(c =>
+        btn('📘 ' + placementLabel(c.cat) + ' ' + c.right + '/' + c.total, "openGrammarCard('" + c.cat + "')")).join('') + '</div>' :
+        '<p>15 類文法第一次就全部答對。</p>') +
+      (sum.strong.length ? '<p class="focus-quiet">已經掌握：' + sum.strong.map(c => E(placementLabel(c.cat))).join('、') + '</p>' : '') +
+      '<div class="actions">' + btn('全部文法卡', 'openGrammarCardList()') + '</div></section>';
+  }
 }
 
 const placementBeforeEnglishHub = focusedEnglishHub;

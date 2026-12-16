@@ -69,7 +69,8 @@ function grammarCardWeak() {
   try { const done = placementDone(); return done ? new Set(placementSummary(done).weak.map(c => c.cat)) : new Set(); } catch { return new Set(); }
 }
 function grammarCardListScreen() {
-  const weak = grammarCardWeak();
+  // 家長 12/16：定位結果不給孩子看，文法卡清單不標「要加強」。
+  const weak = new Set();
   const item = c => "<button type=\"button\" class=\"gc-item" + (weak.has(c.cat) ? " gc-weak" : "") + "\" onclick=\"openGrammarCard(" + c.n + ")\">" +
     "<span>" + c.n + "</span>" + E(c.title) + (weak.has(c.cat) ? "<small>要加強</small>" : "") + "</button>";
   $("#app").innerHTML = "<section class=\"panel grammar-card\"><div class=\"tag\">文法卡</div><h1>全部文法卡</h1>" +
@@ -131,7 +132,7 @@ render = function () {
 
 // 英文首頁固定入口（家長 12/12：「首頁加固文法卡」）。放在英文首頁最後一格，定位結果過期後也找得到。
 function grammarCardHomePanel() {
-  const weak = grammarCardWeak().size;
+  const weak = 0; // 家長 12/16：首頁不顯示「要加強」張數
   return '<section class="panel focus-daily" aria-label="文法卡">' +
     '<div class="focus-task-grid"><article class="focus-task" data-task-state="waiting">' +
     '<div class="focus-task-info"><div class="focus-task-title"><h2>📘 文法卡</h2></div>' +

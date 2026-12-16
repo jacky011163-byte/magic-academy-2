@@ -132,18 +132,25 @@ function startVocabPlacement() {
 
 function vocabPlacementPanel() {
   const done = vocabPlacementDone();
-  if (done) {
-    const days = (Date.parse(date()) - Date.parse(String(done.ended || done.date).slice(0, 10))) / 864e5;
-    if (!(days < PLACEMENT_SHOW_RESULT_DAYS)) return '';
+  // 單字定位結果只給家長看（家長 12/16），見檔案最後的「家長管理」區塊。
+  if (done) return '';
+  return vocabPlacementTestPanel();
+}
+
+function vocabPlacementResultPanel(done) {
+  {
     const sum = vocabPlacementSummary(done);
-    return '<section class="panel focus-daily" aria-label="單字定位結果">' +
-      itemHeader('森林學院 · 第一次能力檢核', '單字定位結果', sum.sampleRight + ' / ' + sum.sampleTotal).replace('<small> 項完成</small>', '<small> 抽測字答對</small>') +
+    return '<section class="panel" aria-label="單字定位結果">' +
+      '<h2>英文單字定位結果（抽測字答對 ' + sum.sampleRight + ' / ' + sum.sampleTotal + '）</h2>' +
       '<p>推算認得的中級字：大約 ' + sum.estimate.toLocaleString('en-US') + ' 個（全部 ' + VOCAB_PLACEMENT_LIST_SIZE.toLocaleString('en-US') +
         ' 個，抽 40 字推算，可能差上下 ' + sum.margin + ' 個）。</p>' +
       '<p>' + (sum.partsWeak.length ? '字首字尾還要學：' + sum.partsWeak.map(E).join('、') : '15 個字首字尾第一次就全部答對。') + '</p>' +
       (sum.partsKnown.length ? '<p class="focus-quiet">已經會用：' + sum.partsKnown.map(E).join('、') + '</p>' : '') +
       '</section>';
   }
+}
+
+function vocabPlacementTestPanel() {
   const a = vocabPlacementInProgress(), total = a ? questions(a).length : VOCAB_PLACEMENT_WORDS.length + VOCAB_PLACEMENT_PARTS.length;
   const n = a ? new Set(a.rows.filter(r => (r.attempt ?? 1) === 1).map(r => r.q)).size : 0;
   return '<section class="panel focus-daily" aria-label="單字定位測驗">' +
@@ -186,4 +193,18 @@ focusedEnglishHub = function (...args) {
   // 放在文法定位測驗那一格的後面；沒有文法定位那一格時放最上面。
   const marker = html.match(/<section class="panel focus-daily" aria-label="定位測驗(結果)?">[\s\S]*?<\/section>/);
   return marker ? html.replace(marker[0], marker[0] + panel) : panel + html;
+};
+
+// 英文定位結果只給家長看（家長 12/16）：文法與單字定位結果不放在孩子的英文首頁，改放在「家長管理」頁。
+// 定位資料照常保存，照常影響出題。
+const enPlacementBeforeRender = render;
+render = function (...args) {
+  enPlacementBeforeRender(...args);
+  if (view !== 'archive') return;
+  const head = document.querySelector('#app')?.firstElementChild;
+  if (!head) return;
+  let html = '';
+  try { const d = placementDone(); if (d) html += placementResultPanel(d); } catch (e) {}
+  try { const d = vocabPlacementDone(); if (d) html += vocabPlacementResultPanel(d); } catch (e) {}
+  if (html) head.insertAdjacentHTML('afterend', html);
 };
