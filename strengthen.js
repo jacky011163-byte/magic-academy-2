@@ -3,6 +3,7 @@
 // 國文：從定位測驗「先教／還要練」的類別，加上最近 7 天答錯最多的類別，挑出今天最弱的一類，出 10 題（上次答錯的先出）。
 // 英文：用文法考點證據（focus-drill.js），錯題待回測、待驗證的考點先出，10 題。
 // 做之前給一句提示，做完（含訂正）給一句鼓勵和這回的首答成績；每回 10 寶石＋10 金幣，每科每天最多 2 回有獎勵。
+// 國文另有「長篇挑戰」（家長 12/16）：國中程度的長文（〈荷塘月色〉〈敬業與樂業〉…）一篇 6 題，獎勵和次數跟一般強化挑戰共用。
 // 不算進「完成每天的練習」；作答照常記成證據（國文記在國文 runs，cn40Scope = 'strengthen'；英文記在 S.sessions）。
 
 const ST_GEMS = 10, ST_COINS = 10, ST_SIZE = 10, ST_DAILY_REWARDS = 2;
@@ -45,7 +46,7 @@ function stCheer(label, right, total, rewarded) {
 
 // ---- 國文：分類、挑最弱的一類、出題
 function stCnCat(q) {
-  if (!q || q.passageId || q.cnMixKind === 'app' || q.cnMixKind === 'xuzi') return null;
+  if (!q || q.passageId || q.cnMixKind === 'app' || q.cnMixKind === 'appx' || q.cnMixKind === 'xuzi') return null;
   if (q.commonCat) return ST_CN_LABELS[q.commonCat] ? q.commonCat : null;
   if (q.placementCategory) return ST_CN_PLACE[q.placementCategory] || null;
   if (/成語/.test(q.skill || '')) return 'idiom';
@@ -115,10 +116,35 @@ function stCnQuestions(cat, history = cn40First(), day = date()) {
   }
   return out;
 }
-function stCnOpen() {
-  const c = cnState();
-  if (c.active?.cn40Scope === 'strengthen') return c.active;
-  return cn40Runs().find(r => r.cn40Scope === 'strengthen' && !r.complete && r.date === date()) || null;
+// 一般強化挑戰和長篇挑戰各自接著做（long = true 找長篇那一回）。
+function stCnOpen(long = false) {
+  const c = cnState(), mine = r => r?.cn40Scope === 'strengthen' && (r.strengthen?.cat === 'long') === long;
+  if (mine(c.active)) return c.active;
+  return cn40Runs().find(r => mine(r) && !r.complete && r.date === date()) || null;
+}
+function stCnLabel(r) { return r?.strengthen?.cat === 'long' ? '長篇〈' + (r.strengthen.title || '') + '〉' : ST_CN_LABELS[r?.strengthen?.cat] || ''; }
+const ST_LONG_TIP = '先把全文讀一遍，再一段一段想：這段在寫什麼、怎麼寫、和主旨有什麼關係。看不懂的詞先查文章最後的【詞語】。';
+
+// ---- 國文：長篇挑戰。先做完開了頭的那篇，再照順序開新篇，全部做過才回頭挑最久沒做的。
+function stLongPick(history = cn40First()) {
+  return CNMIX_APPX_QS.map((qs, a) => {
+    const rows = history.filter(row => row.question?.passageId === 'cnmix-appx-' + a), done = new Set(rows.map(row => row.question.id));
+    const fresh = qs.filter(q => !done.has(q.id)).length;
+    return {a, qs, last: String(rows.at(-1)?.day || ''), group: fresh && rows.length ? 0 : fresh ? 1 : 2};
+  }).sort((x, y) => x.group - y.group || (x.group === 1 ? 0 : x.last.localeCompare(y.last)) || x.a - y.a)[0] || null;
+}
+function stLongStart() {
+  const open = stCnOpen(true);
+  if (open) { if (cnState().active !== open) cn40Activate(open); else page('cnQuiz'); return; }
+  const pick = stLongPick();
+  if (!pick) { note('長篇挑戰的文章還沒準備好。'); return; }
+  const title = pick.qs[0]?.passageTitle || '';
+  cn40Suspend();
+  cnState().active = {id: crypto.randomUUID(), subject: '國文', cn40Scope: 'strengthen', cn40Plan: 'strengthen:' + date(), cn40Task: 'long',
+    area: 'cnStrengthen', title: '強化挑戰：長篇〈' + title + '〉', date: date(), mission: missionDate(new Date()), started: new Date().toISOString(),
+    questions: pick.qs.map((q, i) => cn40QuestionSnapshot(q, 'strengthen-long:' + i)), rows: [], corrections: [], pos: 0, hint: false, feedback: false,
+    complete: false, reward: 0, strengthen: {cat: 'long', before: null, title}};
+  page('cnQuiz');
 }
 function stCnStart() {
   const open = stCnOpen();
@@ -151,7 +177,7 @@ cnFinish = function (done) {
   r.strengthen = {...r.strengthen, right};
   c.runs = c.runs.filter(x => x.id !== r.id); c.runs.push(r); c.active = null;
   page('cnDaily'); save();
-  note('💪 ' + stCheer(ST_CN_LABELS[r.strengthen.cat] || '', right, r.questions.length, rewarded));
+  note('💪 ' + stCheer(r.strengthen.cat === 'long' ? '長篇閱讀' : stCnLabel(r), right, r.questions.length, rewarded));
 };
 const stBeforeCnQuiz = cnQuiz;
 cnQuiz = function () {
@@ -159,11 +185,11 @@ cnQuiz = function () {
   const r = cnState().active;
   if (r?.cn40Scope !== 'strengthen') return;
   const scope = document.querySelector('.cn40-scope');
-  if (scope) scope.textContent = '💪 強化挑戰：' + (ST_CN_LABELS[r.strengthen?.cat] || '') + '　第 ' + (r.pos + 1) + ' / ' + r.questions.length + ' 題';
+  if (scope) scope.textContent = '💪 強化挑戰：' + stCnLabel(r) + '　第 ' + (r.pos + 1) + ' / ' + r.questions.length + ' 題';
   const pause = document.querySelector('button[onclick="cn40Pause()"]');
   if (pause) pause.textContent = '先休息，下次接著做';
   document.querySelectorAll('#app .quest > p.muted').forEach(x => x.remove());
-  const tip = ST_CN_TIPS[r.strengthen?.cat];
+  const tip = r.strengthen?.cat === 'long' ? ST_LONG_TIP : ST_CN_TIPS[r.strengthen?.cat];
   const quest = document.querySelector('#app .quest');
   if (tip && r.pos === 0 && !r.feedback && quest?.firstElementChild) quest.firstElementChild.insertAdjacentHTML('afterend', '<aside class="feedback st-tip">💡 ' + E(tip) + '</aside>');
 };
@@ -223,6 +249,18 @@ result = function () {
 };
 
 // ---- 首頁卡片
+// 國文卡片下面多一列「長篇挑戰」：國中程度的長文，一篇 6 題，和上面共用每天 2 回的獎勵。
+function stLongRow() {
+  try {
+    const r = stCnOpen(true), pick = r ? null : stLongPick();
+    const title = r?.strengthen?.title || pick?.qs[0]?.passageTitle;
+    if (!title) return '';
+    const n = r ? r.questions.length : pick.qs.length;
+    return '<article class="focus-task" data-task-state="' + (r ? 'current' : 'waiting') + '"><div class="focus-task-info"><div class="focus-task-title"><h2>📖 長篇挑戰</h2></div>' +
+      '<p class="focus-quiet">' + E('國中程度的長文：〈' + title + '〉（' + n + '題）') + '</p></div><div class="focus-task-actions">' +
+      focusButton(r ? '繼續' : '挑戰長篇', 'stLongStart()') + '</div></article>';
+  } catch (error) { console.warn('長篇挑戰卡片失敗', error); return ''; }
+}
 function stPanel(subject) {
   try {
     const left = stRewardLeft(subject);
@@ -241,7 +279,7 @@ function stPanel(subject) {
     return '<section class="panel focus-daily" aria-label="強化挑戰"><div class="focus-task-grid"><article class="focus-task" data-task-state="' +
       (open ? 'current' : 'waiting') + '"><div class="focus-task-info"><div class="focus-task-title"><h2>💪 強化挑戰</h2></div>' +
       '<p class="focus-quiet">' + E(line) + '</p></div><div class="focus-task-actions">' + focusButton(open ? '繼續' : '開始挑戰', action) +
-      '</div></article></div></section>';
+      '</div></article>' + (subject === 'chinese' ? stLongRow() : '') + '</div></section>';
   } catch (error) { console.warn('強化挑戰卡片失敗', error); return ''; }
 }
 const stBeforeEnglishHub = focusedEnglishHub;
