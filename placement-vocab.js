@@ -130,12 +130,8 @@ function startVocabPlacement() {
   });
 }
 
-function vocabPlacementPanel() {
-  const done = vocabPlacementDone();
-  // 單字定位結果只給家長看（家長 12/16），見檔案最後的「家長管理」區塊。
-  if (done) return '';
-  return vocabPlacementTestPanel();
-}
+// 單字定位測驗也不放在孩子的英文首頁（家長 12/16），入口和結果都在檔案最後的「家長管理」區塊。
+function vocabPlacementPanel() { return ''; }
 
 function vocabPlacementResultPanel(done) {
   {
@@ -195,7 +191,7 @@ focusedEnglishHub = function (...args) {
   return marker ? html.replace(marker[0], marker[0] + panel) : panel + html;
 };
 
-// 英文定位結果只給家長看（家長 12/16）：文法與單字定位結果不放在孩子的英文首頁，改放在「家長管理」頁。
+// 英文定位只給家長看（家長 12/16）：文法與單字定位的測驗入口和結果都不放在孩子的英文首頁，改放在「家長管理」頁。
 // 定位資料照常保存，照常影響出題。
 const enPlacementBeforeRender = render;
 render = function (...args) {
@@ -204,7 +200,7 @@ render = function (...args) {
   const head = document.querySelector('#app')?.firstElementChild;
   if (!head) return;
   let html = '';
-  try { const d = placementDone(); if (d) html += placementResultPanel(d); } catch (e) {}
-  try { const d = vocabPlacementDone(); if (d) html += vocabPlacementResultPanel(d); } catch (e) {}
+  try { const d = placementDone(); html += d ? placementResultPanel(d) : placementTestPanel(); } catch (e) {}
+  try { const d = vocabPlacementDone(); html += d ? vocabPlacementResultPanel(d) : vocabPlacementTestPanel(); } catch (e) {}
   if (html) head.insertAdjacentHTML('afterend', html);
 };

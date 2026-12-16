@@ -72,10 +72,12 @@ function startPlacementTest() {
   });
 }
 
-function placementPanel() {
-  const done = placementDone();
-  // 英文定位結果只給家長看（家長 12/16）：孩子的英文首頁做完定位就不再顯示結果，改放在「家長管理」頁。
-  if (done) return '';
+// 英文定位測驗不放在孩子的英文首頁（家長 12/16：結果和測驗入口都不要顯示）。
+// 還沒做完時，入口放在「家長管理」頁（placement-vocab.js 最後的區塊）；做完只在那裡看結果。
+function placementPanel() { return ''; }
+
+function placementTestPanel() {
+  if (placementDone()) return '';
   const a = placementInProgress(), total = a ? questions(a).length : placementItems().length;
   if (!total) return '';
   const n = a ? new Set(a.rows.filter(r => (r.attempt ?? 1) === 1).map(r => r.q)).size : 0;
