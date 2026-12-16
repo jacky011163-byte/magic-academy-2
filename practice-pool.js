@@ -26,6 +26,9 @@ const poolRounds = () => initCampaign().poolRounds || {};
 // 週五回測日已取消（家長 12/11 決定）：週五照一般練習出題，錯題回測併進每天的到期複習。
 // 保留這個函式與 retestDay 欄位，舊紀錄與退回舊版都不受影響；改回去只要恢復上一版這一行。
 const poolRetestDay = () => false;
+// 練習卷錯題換句（家長 12/16 選擇混著出）：每回到期複習最多 2 題，其餘照原本順序。
+const POOL_PAPER_MISTAKES_PER_ROUND = 2;
+const poolPaperMistake = q => /^t\d{4}-w/.test(q?.family||'');
 const poolRound = key => poolRounds()[key];
 // 英文每日兩種組成穿插（家長 12/11 定案）：一三五組成 1，二四六組成 2（多英檢題型）；週日不排練習，若仍練習照組成 1。
 const poolMix2Day = day => poolDate(String(day||'').slice(0,10)) && [2,4,6].includes(new Date(String(day).slice(0,10)+'T00:00:00Z').getUTCDay());
@@ -594,8 +597,16 @@ function poolMakeSnapshot(key,day) {
     ...pick('grammarNewUnit',10,grammarBase.filter(q=>q[7]==='new'),
       rawGrammar.filter(q=>q.unit===activeUnit).map(q=>examQuestion(q,'new')),q=>poolGrammarQuestion(q,pool,'new'),'grammar',currentUnit),
     ...pick(reviewKinds,detSlots,reviewBase,reviewRaw,reviewMaker,'grammar',q=>poolDetective(q)&&oldNewUnit(q)),
-    ...pick(reviewKinds,reviewSlots,reviewBase,reviewRaw,reviewMaker,'grammar',q=>!poolDetective(q)&&!poolPlacement(q)&&oldNewUnit(q)),
+    ...reviewMix(),
   ];
+  // 到期複習 5 題（家長 12/16 選擇）：新進的練習卷錯題（family 以 t＋月日-w 開頭，例如 t1216-w30）每回最多 2 題，
+  // 依觀念組別順序出；其餘 3 題照原本的到期順序出舊的複習題，舊錯題不被擠掉。練習卷錯題出完，5 題都回到原本順序。
+  function reviewMix() {
+    const due=q=>!poolDetective(q)&&!poolPlacement(q)&&oldNewUnit(q);
+    const paper=pick(reviewKinds,POOL_PAPER_MISTAKES_PER_ROUND,[],[],reviewMaker,'grammar',q=>due(q)&&poolPaperMistake(q));
+    gaps.grammarReview-=POOL_PAPER_MISTAKES_PER_ROUND-paper.length;
+    return [...paper,...pick(reviewKinds,reviewSlots-paper.length,reviewBase,reviewRaw,reviewMaker,'grammar',q=>due(q)&&!poolPaperMistake(q))];
+  }
   const wordItems=new Map(selector.order((pool?.english.words||[]).filter(q=>!poolGeptWord(q)&&selector.eligible(q)))
     .map(item=>[wordKey(item.word),item]).slice(0,15));
   const status=vocabularyStatus, reportStatus=reviewWordStatus, examplesFor=wordClozeExamples, wordEvidenceFor=vocabularyEvidence;
