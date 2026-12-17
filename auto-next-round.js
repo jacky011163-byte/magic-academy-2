@@ -35,5 +35,30 @@ function autoStartTodayRound() {
   } catch (error) { console.warn('自動開今天的回合失敗', error); return false; }
 }
 
-window.addEventListener('tingzhen-storage-ready', autoStartTodayRound);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoStartTodayRound(); });
+// 換日時先顯示「正在準備今天的練習」，不讓舊日期的畫面停在螢幕上（家長 12/17 回報：開網站看到的還是 12/16）。
+function dayChangePending() {
+  try {
+    if (typeof DurableStore === 'undefined' || !DurableStore.status().active) return false;
+    const current = initCampaign().activeMissionDay;
+    return !!current && poolDay(current) < date() && !practiceSessionOpen();
+  } catch { return false; }
+}
+function startTodayWithNotice() {
+  // 等其他「存檔就緒」的畫面更新跑完，再蓋上提示，然後留一點時間讓提示先顯示，再開今天的回合。
+  setTimeout(() => {
+    if (!dayChangePending()) return;
+    const app = document.getElementById('app');
+    if (app) app.innerHTML = '<section class="panel"><h2>正在準備今天的練習…</h2><p>' + E(date()) + '　請稍等，畫面會自動換成今天。</p></section>';
+    setTimeout(() => { if (!autoStartTodayRound()) render(); }, 60);
+  }, 0);
+}
+let lastSeenDay = '';
+window.addEventListener('tingzhen-storage-ready', () => { lastSeenDay = date(); startTodayWithNotice(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') startTodayWithNotice(); });
+// 網頁整晚開著、只是螢幕關掉再打開時，瀏覽器不一定會通知「回到分頁」；每分鐘看一次日期，換天就開今天的練習。
+setInterval(() => {
+  const today = date();
+  if (!lastSeenDay || today === lastSeenDay) return;
+  lastSeenDay = today;
+  if (document.visibilityState !== 'hidden') startTodayWithNotice();
+}, 60000);
