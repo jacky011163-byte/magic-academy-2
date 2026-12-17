@@ -1,10 +1,12 @@
 'use strict';
-// 英檢題型聽力。家長 12/12「開始做」（二四六）；12/16 家長選「每天都有聽力」：週一到週六每天 8 題，週日休息。
-// 每回 8 題（看圖辨義、問答、簡短對話、簡短談話各 2 題）；可重播，記錄播放次數。
+// 英檢題型聽力。家長 12/12「開始做」（二四六）；12/16 家長選「每天都有聽力」，週日休息。
+// 家長 12/17「聽力改4題就好」：每回 4 題（看圖辨義、問答、簡短對話、簡短談話各 1 題）。
+// 12/17 起每題要先聽兩次才能作答（第二次專心聽關鍵句）；可再重播，記錄播放次數。
 // 現在是寬鬆期：題目與選項都印出來、播放不限次數；M3 起改成照正式考試播放（另行調整）。
 // 自成一項，不走 quest 引擎，避免把聽力題算進文法回測證據。
 const LISTEN_PARTS = [['picture', '看圖辨義'], ['response', '問答'], ['dialogue', '簡短對話'], ['talk', '簡短談話']];
-const LISTEN_PER_PART = 2;
+const LISTEN_PER_PART = 1;
+const LISTEN_MIN_PLAYS = 2; // 家長 12/17：放慢，先聽兩次再作答
 let listenFeedback = null;
 
 function listenStore() { return S.geptListening || (S.geptListening = {version: 1, runs: []}); }
@@ -14,7 +16,7 @@ function listenDay() { return poolDay(missionDate()); }
 function listenToday(day = listenDay()) {
   return poolDate(day) && new Date(day + 'T00:00:00Z').getUTCDay() !== 0 && listenBank().length > 0;
 }
-function listenPerPart() { return LISTEN_PER_PART; } // 家長 12/16：每天都 8 題（原本一三五 4 題）
+function listenPerPart() { return LISTEN_PER_PART; } // 家長 12/17：每天 4 題
 function listenRuns(day = listenDay()) { return listenStore().runs.filter(r => r.day === day); }
 function listenCurrent(day = listenDay()) { return listenRuns(day).at(-1) || null; }
 function listenFirstRows(run) { return run.items.map((_, i) => run.rows.find(r => r.q === i)).filter(Boolean); }
@@ -113,7 +115,7 @@ function listenAnswer(k) {
   const run = listenCurrent();
   if (!run || run.complete || listenFeedback?.done) return;
   const i = run.pos, item = listenItem(run.items[i].id);
-  if (listenSpeechOK() && !run.plays[i]) { note('先按「🔊 播放」聽一次。'); return; }
+  if (listenSpeechOK() && (run.plays[i] || 0) < LISTEN_MIN_PLAYS) { note(run.plays[i] ? '再聽一次，專心聽關鍵句。' : '先按「🔊 播放」聽一次。'); return; }
   const choice = item.options[run.items[i].order[k]], correct = choice === item.answer;
   const attempt = run.rows.filter(r => r.q === i).length + 1;
   run.rows.push({q: i, id: item.id, part: item.part, choice, correct, attempt, plays: run.plays[i], time: new Date().toISOString()});
@@ -156,7 +158,7 @@ function listenScreen() {
     return;
   }
   const i = run.pos, item = listenItem(run.items[i].id), part = LISTEN_PARTS.find(p => p[0] === item.part)[1];
-  const fb = listenFeedback, needPlay = listenSpeechOK() && !run.plays[i];
+  const fb = listenFeedback, plays = run.plays[i] || 0, needPlay = listenSpeechOK() && plays < LISTEN_MIN_PLAYS;
   const opts = run.items[i].order.map((o, k) => {
     const text = item.options[o], isAnswer = text === item.answer;
     const cls = fb?.done && isAnswer ? 'listen-right' : fb?.wrong.includes(k) ? 'listen-wrong' : '';
@@ -174,7 +176,8 @@ function listenScreen() {
   $('#app').innerHTML = '<section class="quest panel listen"><div class="tag">英檢聽力 · 第 ' + (run.lap + 1) + ' 回</div>' +
     '<p class="listen-progress">第 ' + (i + 1) + ' / ' + run.items.length + ' 題 · ' + part + '</p>' +
     (item.scene ? '<div class="listen-scene" aria-label="圖">' + E(item.scene) + '</div>' : '') +
-    '<p>' + btn('🔊 播放', 'listenPlay()', needPlay ? 'primary' : '') + ' <small>聽了 ' + (run.plays[i] || 0) + ' 次</small></p>' +
+    '<p>' + btn(plays === 1 && needPlay ? '🔊 再聽一次' : '🔊 播放', 'listenPlay()', needPlay ? 'primary' : '') + ' <small>聽了 ' + plays + ' 次</small></p>' +
+    (needPlay && !fb ? '<p class="listen-step" role="status">' + (plays ? '第二次：專心聽關鍵句，聽完就能作答。' : '先聽兩次再作答：第一次聽懂在說什麼。') + '</p>' : '') +
     (item.ask ? '<p class="listen-ask"><b>' + E(item.ask) + '</b></p>' : '') +
     '<div class="listen-options">' + opts + '</div>' + feedback +
     '<p class="listen-actions">' + btn('先離開', 'listenLeave()') + '</p></section>';
