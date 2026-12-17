@@ -91,22 +91,38 @@ function listenLines(item, run, i) {
   if (item.part === 'picture') run.items[i].order.forEach((o, k) => lines.push({who: 'N', text: 'ABCD'[k] + '. ' + item.options[o]}));
   return lines;
 }
+// 播放：念完整段才算聽了一次（12/17 試做：連按兩下就解鎖，改成播完才計次；按到一半重按不計）。
+let listenPlayToken = 0, listenPlaying = 0;
+function listenPlayDone(run, i, token) {
+  if (token !== listenPlayToken || listenPlaying !== token) return;
+  listenPlaying = 0;
+  if (run.pos !== i || run.complete) return;
+  run.plays[i] = (run.plays[i] || 0) + 1;
+  save();
+  if (view === 'listen' && listenCurrent() === run && run.pos === i) render();
+}
 function listenPlay() {
   const run = listenCurrent();
   if (!run || run.complete) return;
   const i = run.pos, item = listenItem(run.items[i].id);
-  run.plays[i] = (run.plays[i] || 0) + 1;
-  save();
-  if (!listenSpeechOK()) { note('此裝置沒有語音朗讀功能。'); render(); return; }
-  const voices = listenVoices();
-  speechSynthesis.cancel();
-  for (const line of listenLines(item, run, i)) {
+  if (!listenSpeechOK()) { run.plays[i] = (run.plays[i] || 0) + 1; save(); note('此裝置沒有語音朗讀功能。'); render(); return; }
+  const voices = listenVoices(), token = ++listenPlayToken, lines = listenLines(item, run, i);
+  listenPlaying = token;
+  try { speechSynthesis.cancel(); } catch {}
+  lines.forEach((line, n) => {
     const u = new SpeechSynthesisUtterance(line.text);
     u.lang = 'en-US'; u.rate = .85;
     u.pitch = line.who === 'W' ? 1.25 : line.who === 'M' ? .8 : 1;
     if (voices[line.who]) u.voice = voices[line.who];
+    if (n === lines.length - 1) {
+      u.onend = () => listenPlayDone(run, i, token);
+      u.onerror = e => { if (!/interrupted|canceled/.test(e?.error || '')) listenPlayDone(run, i, token); };
+    }
     speechSynthesis.speak(u);
-  }
+  });
+  // 有些裝置念完不回報：依字數估播放時間，時間到仍沒回報就算聽完。
+  const words = lines.reduce((n, l) => n + l.text.split(/\s+/).length, 0);
+  setTimeout(() => listenPlayDone(run, i, token), (words * 0.5 + lines.length * 0.6 + 3) * 1000);
   render();
 }
 
@@ -127,6 +143,7 @@ function listenAnswer(k) {
 function listenNext() {
   const run = listenCurrent();
   if (!run || !listenFeedback?.done) return;
+  listenPlaying = 0;
   listenFeedback = null;
   try { speechSynthesis.cancel(); } catch {}
   if (run.pos < run.items.length - 1) { run.pos += 1; save(); render(); try { scrollTo(0, 0); } catch {} return; }
@@ -140,6 +157,7 @@ function listenNext() {
 }
 function listenLeave() {
   listenFeedback = null;
+  listenPlaying = 0;
   try { speechSynthesis.cancel(); } catch {}
   page('daily');
 }
@@ -158,7 +176,7 @@ function listenScreen() {
     return;
   }
   const i = run.pos, item = listenItem(run.items[i].id), part = LISTEN_PARTS.find(p => p[0] === item.part)[1];
-  const fb = listenFeedback, plays = run.plays[i] || 0, needPlay = listenSpeechOK() && plays < LISTEN_MIN_PLAYS;
+  const fb = listenFeedback, plays = run.plays[i] || 0, needPlay = listenSpeechOK() && plays < LISTEN_MIN_PLAYS, playing = !!listenPlaying;
   const opts = run.items[i].order.map((o, k) => {
     const text = item.options[o], isAnswer = text === item.answer;
     const cls = fb?.done && isAnswer ? 'listen-right' : fb?.wrong.includes(k) ? 'listen-wrong' : '';
@@ -176,8 +194,8 @@ function listenScreen() {
   $('#app').innerHTML = '<section class="quest panel listen"><div class="tag">英檢聽力 · 第 ' + (run.lap + 1) + ' 回</div>' +
     '<p class="listen-progress">第 ' + (i + 1) + ' / ' + run.items.length + ' 題 · ' + part + '</p>' +
     (item.scene ? '<div class="listen-scene" aria-label="圖">' + E(item.scene) + '</div>' : '') +
-    '<p>' + btn(plays === 1 && needPlay ? '🔊 再聽一次' : '🔊 播放', 'listenPlay()', needPlay ? 'primary' : '') + ' <small>聽了 ' + plays + ' 次</small></p>' +
-    (needPlay && !fb ? '<p class="listen-step" role="status">' + (plays ? '第二次：專心聽關鍵句，聽完就能作答。' : '先聽兩次再作答：第一次聽懂在說什麼。') + '</p>' : '') +
+    '<p>' + btn(playing ? '🔊 播放中…' : plays === 1 && needPlay ? '🔊 再聽一次' : '🔊 播放', 'listenPlay()', needPlay && !playing ? 'primary' : '') + ' <small>聽了 ' + plays + ' 次</small></p>' +
+    (needPlay && !fb ? '<p class="listen-step" role="status">' + (playing ? '播完才算聽一次，請聽到最後。' : plays ? '第二次：專心聽關鍵句，聽完就能作答。' : '先聽兩次再作答：第一次聽懂在說什麼。') + '</p>' : '') +
     (item.ask ? '<p class="listen-ask"><b>' + E(item.ask) + '</b></p>' : '') +
     '<div class="listen-options">' + opts + '</div>' + feedback +
     '<p class="listen-actions">' + btn('先離開', 'listenLeave()') + '</p></section>';
