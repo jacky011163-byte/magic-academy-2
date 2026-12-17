@@ -3,7 +3,8 @@ const calendarMissionDate=missionDate;
 function missionRecords(d){let c=initCampaign(),sessions=daySessions(d),readings=new Map(c.readings.filter(r=>r.mission===d).map(r=>[r.id,r]));if(c.reading?.mission===d)readings.set(c.reading.id,c.reading);return {sessions,readings:[...readings.values()]}}
 function resolveMissionDay(now=new Date()){let c=initCampaign(),today=calendarMissionDate(now);if(!c.activeMissionDay){let keys=Object.keys(c.plans).filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)&&d<=today).sort();c.activeMissionDay=(S.active?.mission&&S.active.mission<=today?S.active.mission:null)||keys.at(-1)||today}let day=c.activeMissionDay;if(day>=today)return day;let {sessions,readings}=missionRecords(day),events=[...sessions.flatMap(s=>stat(s)[0].map(r=>({time:r.time,date:s.date}))),...readings.flatMap(r=>r.rows.map(x=>({time:x.time,date:r.date})))];if(!events.length)return day;let lastBoundary=events.map(e=>e.time&&!isNaN(Date.parse(e.time))?calendarMissionDate(new Date(e.time)):e.date||day).sort().at(-1);if(lastBoundary<today)c.activeMissionDay=today;return c.activeMissionDay}
 missionDate=function(now){return arguments.length?calendarMissionDate(now):resolveMissionDay()};
-function localEventDate(row,fallback){return row.time&&!isNaN(Date.parse(row.time))?new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(row.time)):fallback}
+const localEventDays=new Map();
+function localEventDate(row,fallback){const t=row.time;if(!t)return fallback;let d=localEventDays.get(t);if(d===undefined){d=isNaN(Date.parse(t))?null:TZ_TAIPEI_DAY.format(new Date(t));if(localEventDays.size>200000)localEventDays.clear();localEventDays.set(t,d)}return d===null?fallback:d}
 function allReportSessions(){
   const copies=new Map();
   for(const session of [...S.sessions,...Object.values(progressStore()),...(S.active?[S.active]:[])]){
