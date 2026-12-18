@@ -250,7 +250,7 @@ function mathHome() {
   const done = Object.values(st.runs).filter(r => r.complete).sort((a, b) => b.date.localeCompare(a.date));
   const card = s => {
     const r = mathRun(s.id), n = r ? s.questions.filter(q => mathDone(r, q)).length : 0, c = mathComplete(s);
-    return '<article class="panel math-card"><div><small>' + E(s.date) + (s.date === date() ? ' · 今天' : s.date > date() ? ' · 加練' : ' · 補做') + '</small><h2>每日數學 5 題</h2><p>' + E(s.note || '') + '</p><progress value="' + n + '" max="5"></progress><p>' + n + ' / 5 題' + (c ? ' · 已完成' : '') + '</p></div>' +
+    return '<article class="panel math-card"><div><small>' + E(s.date) + (s.date === date() ? ' · 今天' : s.date > date() ? ' · 加練' : ' · 補做') + '</small><h2>每日數學 ' + s.questions.length + ' 題</h2><p>' + E(s.note || '') + '</p><progress value="' + n + '" max="' + s.questions.length + '"></progress><p>' + n + ' / ' + s.questions.length + ' 題' + (c ? ' · 已完成' : '') + '</p></div>' +
       (c ? btn('看解說', "mathReview('" + s.id + "')") : btn(r ? '繼續 →' : '開始研究 →', "mathStart('" + s.id + "')", 'primary')) + '</article>';
   };
   $('#app').innerHTML = '<section class="math-lab-home"><div class="panel math-hero"><small>RESEARCH INSTITUTE</small><h1>🔬 研究院</h1><p>每天 5 題舊單元數學：先看懂「問什麼、關鍵條件」，再計算。錯過的觀念 3 天、14 天後換數字再考。完成一組得 ' + MATH_REWARD_GEMS + ' 寶石。</p></div>' +
