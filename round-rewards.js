@@ -42,6 +42,11 @@ result = function () {
     if (!roundRewardKind(a) || !a.complete || !roundRewardClaimed(a)) return;
     const h = document.querySelector('#app .panel h2');
     if (h && !h.querySelector('.round-reward')) h.insertAdjacentHTML('beforeend', ' <span class="round-reward">+' + ROUND_COINS + '金幣 +' + ROUND_GEMS + '寶石</span>');
+    // 原本的結果卡寫「森林寶石 +0」（新單元、考試題型本來不給獎勵），改成這一回實際拿到的。
+    const line = [...document.querySelectorAll('#app .panel .reward p')].find(p => /^森林寶石 \+/.test(p.textContent));
+    if (line) line.textContent = '森林寶石 +' + ROUND_GEMS + '　金幣 +' + ROUND_COINS;
+    // 開寶箱後頁面停在原本的捲動位置，獎勵在最上面看不到，捲回頂端。
+    try { scrollTo(0, 0); } catch {}
   } catch (error) { console.warn('回合獎勵顯示', error); }
 };
 
