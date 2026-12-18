@@ -3,7 +3,8 @@
 //   生活閱讀：2 份生活文件（每份 3 題）＋ 2 題報時＝8 題；時態：完成式／過去式看時間詞 10 題。
 // 選題：以前第一次答錯、今天以前的先回測，再出沒做過的，最後才出最久以前做過的。做完可以再練一回。
 // 跟「📗 新單元」一樣，不算進「完成每天的練習」，也不另給獎勵。題目都是自編，不含作答資料。
-const EF_ITEMS = {life: {name: '生活閱讀', size: 8, docs: 2, clock: 2}, tense: {name: '時態：完成式／過去式', size: 10}};
+const EF_ITEMS = {life: {name: '生活閱讀', size: 8, docs: 2, clock: 2}, tense: {name: '時態：完成式／過去式', size: 10}, form: {name: '動詞形式與片語', size: 10}};
+// form（家長 12/18）：spend／cost／take、介系詞後接 V-ing、if 子句、被動、祈使句、常考片語，題目在 EXAM_FORM。
 function efPrefix(kind) { return 'examfocus:' + date() + ':' + kind + ':'; }
 function efOpen(kind) {
   const prefix = efPrefix(kind);
@@ -51,6 +52,8 @@ function efQuestions(kind) {
     efRank(EXAM_CLOCK, c => [c.id], history).slice(0, cfg.clock).forEach(it => out.push(efQuestion(it, {topic: '報時說法', family: 'exam:clock'})));
     return out;
   }
+  if (kind === 'form') return efRank(typeof EXAM_FORM === 'undefined' ? [] : EXAM_FORM, t => [t.id], history).slice(0, EF_ITEMS.form.size)
+    .map(it => efQuestion(it, {topic: '動詞形式與片語：' + it.t, family: 'exam:form:' + it.t}));
   return efRank(EXAM_TENSE, t => [t.id], history).slice(0, EF_ITEMS.tense.size)
     .map(it => efQuestion(it, {topic: '完成式 vs 過去式', family: 'exam:tense'}));
 }
@@ -122,7 +125,7 @@ function efPanel() {
   try {
     if (typeof EXAM_DOCS === 'undefined') return '';
     return '<section class="panel focus-daily" aria-label="考試題型練習"><div class="focus-task-grid">' +
-      '<h2 class="uf-title">📝 考試題型</h2>' + efRow('life') + efRow('tense') + '</div></section>';
+      '<h2 class="uf-title">📝 考試題型</h2>' + efRow('life') + efRow('tense') + (typeof EXAM_FORM === 'undefined' ? '' : efRow('form')) + '</div></section>';
   } catch (error) { console.warn('考試題型卡片失敗', error); return ''; }
 }
 // 放在「📗 新單元」那一格後面。
@@ -146,6 +149,6 @@ focusedEnglishHub = function (...args) {
 if (typeof helperMemoryCard === 'function') {
   const efBeforeMemoryCard = helperMemoryCard;
   helperMemoryCard = function (q, ...rest) {
-    return q?.[8]?.examFocus && q[8].pool?.family !== 'exam:tense' ? '' : efBeforeMemoryCard(q, ...rest);
+    return q?.[8]?.examFocus && !['exam:tense'].includes(q[8].pool?.family) && !String(q[8].pool?.family).startsWith('exam:form') ? '' : efBeforeMemoryCard(q, ...rest);
   };
 }

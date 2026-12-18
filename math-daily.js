@@ -24,8 +24,18 @@ function mathFirst(run, q) { return run ? run.rows.find(r => r.q === q.id && r.a
 function mathTried(run, q) { return !!run && run.rows.some(r => r.q === q.id); }
 function mathComplete(set) { const r = mathRun(set.id); return !!r && set.questions.every(q => mathDone(r, q)); }
 // 今天的題組：日期＝今天那組；題目池沒補到今天時，改給最早還沒做完的一組。
+// 試做模式專用（家長 12/18）：網址再加 &mathtry=觀念（例如 濃度），今天的題組換成這個觀念的每一種題目（&mathtry=新題 看 12/18 新加的四種）；只在試做的記憶體裡，不影響正式存檔。
+function mathTrySet(day) {
+  let c = ''; try { c = new URLSearchParams(location.search).get('mathtry') || ''; } catch (e) { c = ''; }
+  if (!window.TZ_TRIAL || !c || typeof MATH_GEN === 'undefined') return null;
+  const tpls = MATH_GEN.filter(t => t.concept === c || t.tryTag === c); if (!tpls.length) return null;
+  const st = mathStore(), id = 'mathtry-' + day.replace(/-/g, '');
+  if (!st.gen[id]) st.gen[id] = {id, date: day, trial: true, note: '試做：' + c, questions: tpls.map((t, i) => mathMakeQ(t, mathSeed(id + ':' + i), 't' + day.replace(/-/g, '').slice(2) + '-' + (i + 1)))};
+  return st.gen[id];
+}
 function mathToday() {
-  const today = date(), sets = mathSets();
+  const today = date(), sets = mathSets(), tryset = mathTrySet(today);
+  if (tryset) return tryset;
   return sets.find(s => s.date === today) || sets.find(s => s.date > today && !mathComplete(s)) ||
     (typeof MATH_GEN !== 'undefined' ? mathGenSet(today) : null);
 }
@@ -240,7 +250,7 @@ function mathHome() {
   const done = Object.values(st.runs).filter(r => r.complete).sort((a, b) => b.date.localeCompare(a.date));
   const card = s => {
     const r = mathRun(s.id), n = r ? s.questions.filter(q => mathDone(r, q)).length : 0, c = mathComplete(s);
-    return '<article class="panel math-card"><div><small>' + E(s.date) + (s.date === date() ? ' · 今天' : s.date > date() ? ' · 加練' : ' · 補做') + '</small><h2>每日數學 5 題</h2><p>' + E(s.note || '') + '</p><progress value="' + n + '" max="5"></progress><p>' + n + ' / 5 題' + (c ? ' · 已完成' : '') + '</p></div>' +
+    return '<article class="panel math-card"><div><small>' + E(s.date) + (s.date === date() ? ' · 今天' : s.date > date() ? ' · 加練' : ' · 補做') + '</small><h2>每日數學 ' + s.questions.length + ' 題</h2><p>' + E(s.note || '') + '</p><progress value="' + n + '" max="' + s.questions.length + '"></progress><p>' + n + ' / ' + s.questions.length + ' 題' + (c ? ' · 已完成' : '') + '</p></div>' +
       (c ? btn('看解說', "mathReview('" + s.id + "')") : btn(r ? '繼續 →' : '開始研究 →', "mathStart('" + s.id + "')", 'primary')) + '</article>';
   };
   $('#app').innerHTML = '<section class="math-lab-home"><div class="panel math-hero"><small>RESEARCH INSTITUTE</small><h1>🔬 研究院</h1><p>每天 5 題舊單元數學：先看懂「問什麼、關鍵條件」，再計算。錯過的觀念 3 天、14 天後換數字再考。完成一組得 ' + MATH_REWARD_GEMS + ' 寶石。</p></div>' +
