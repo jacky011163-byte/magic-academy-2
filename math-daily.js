@@ -24,11 +24,11 @@ function mathFirst(run, q) { return run ? run.rows.find(r => r.q === q.id && r.a
 function mathTried(run, q) { return !!run && run.rows.some(r => r.q === q.id); }
 function mathComplete(set) { const r = mathRun(set.id); return !!r && set.questions.every(q => mathDone(r, q)); }
 // 今天的題組：日期＝今天那組；題目池沒補到今天時，改給最早還沒做完的一組。
-// 試做模式專用（家長 12/18）：網址再加 &mathtry=觀念（例如 濃度），今天的題組換成這個觀念的每一種題目；只在試做的記憶體裡，不影響正式存檔。
+// 試做模式專用（家長 12/18）：網址再加 &mathtry=觀念（例如 濃度），今天的題組換成這個觀念的每一種題目（&mathtry=新題 看 12/18 新加的四種）；只在試做的記憶體裡，不影響正式存檔。
 function mathTrySet(day) {
   let c = ''; try { c = new URLSearchParams(location.search).get('mathtry') || ''; } catch (e) { c = ''; }
   if (!window.TZ_TRIAL || !c || typeof MATH_GEN === 'undefined') return null;
-  const tpls = MATH_GEN.filter(t => t.concept === c); if (!tpls.length) return null;
+  const tpls = MATH_GEN.filter(t => t.concept === c || t.tryTag === c); if (!tpls.length) return null;
   const st = mathStore(), id = 'mathtry-' + day.replace(/-/g, '');
   if (!st.gen[id]) st.gen[id] = {id, date: day, trial: true, note: '試做：' + c, questions: tpls.map((t, i) => mathMakeQ(t, mathSeed(id + ':' + i), 't' + day.replace(/-/g, '').slice(2) + '-' + (i + 1)))};
   return st.gen[id];
