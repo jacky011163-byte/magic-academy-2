@@ -112,8 +112,17 @@ readingScreen = function (...args) {
         event.stopPropagation();
         evPick(span);
       }, true);
+      // 用鍵盤（Enter／空白鍵）按句子裡的字，也算選這一句；原本會直接查字義，句子選不到。
+      passage.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        const span = event.target.closest?.('.ev-s');
+        if (!span || !evActive(initCampaign().reading)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        evPick(span);
+      }, true);
       for (const b of choices?.querySelectorAll('button') || []) b.disabled = true;
-      choices?.insertAdjacentHTML('beforebegin', '<p class="ev-ask" role="status">🔎 先在文章點一句：答案的證據在哪一句？' +
+      choices?.insertAdjacentHTML('beforebegin', '<p class="ev-ask" role="status">🔎 先在文章點一句：答案的證據在哪一句？（點句子裡任何一個字都可以）' +
         (st?.msg ? '<br><b>' + E(st.msg) + '</b>' : '') + '</p>');
     } else if (st?.msg) {
       choices?.insertAdjacentHTML('beforebegin', '<p class="ev-ask ev-done" role="status">' + E(st.msg) + '</p>');
