@@ -54,7 +54,7 @@ function mathFirstRows() {
   }
   return out.sort((a, b) => a.time.localeCompare(b.time));
 }
-// 出當天的題組：①家長教過的觀念回測 ②錯題滿 3 天、14 天換數字回測（①②合計最多 3 題）③其餘從舊單元挑「比較久沒練＋比較常錯」的觀念。
+// 出當天的題組：①家長教過的觀念回測 ②錯題滿 3 天、14 天換數字回測（①②合計最多 3 題）③優先複習觀念還沒出過的（一天最多 3 題）④其餘從舊單元挑「比較久沒練＋比較常錯」的觀念。
 function mathGenSet(day) {
   const st = mathStore(), id = 'math-' + day.replace(/-/g, '');
   if (st.gen[id]) return st.gen[id];
@@ -74,9 +74,17 @@ function mathGenSet(day) {
   for (const x of due) { if (picks.length >= MATH_RETEST_MAX) break; if (!picks.some(p => p.concept === x.r.concept)) picks.push({concept: x.r.concept, unit: x.r.unit, retest: x.key}); }
   const R = mathRng(mathSeed(id)), stat = {}, served = {};
   for (const r of hist) { const t = stat[r.concept] ||= {n: 0, ok: 0, last: ''}; t.n++; if (r.correct) t.ok++; t.last = r.day; }
-  for (const s of Object.values(st.gen)) if (s.date < day) for (const q of s.questions) if (!served[q.concept] || served[q.concept] < s.date) served[q.concept] = s.date;
+  for (const s of Object.values(st.gen)) if (s.date < day && !s.trial) for (const q of s.questions) if (!served[q.concept] || served[q.concept] < s.date) served[q.concept] = s.date;
+  // 優先複習的觀念（math-gen.js 的 MATH_PRIORITY）：從 from 那天起還沒出過的先排。
+  const PR = typeof MATH_PRIORITY !== 'undefined' && day >= MATH_PRIORITY.from ? MATH_PRIORITY : null;
+  let prN = 0;
+  if (PR) for (const c of PR.concepts) {
+    if (prN >= PR.perDay || picks.length >= MATH_DAILY_COUNT) break;
+    const seen = (served[c] && served[c] >= PR.from) || (stat[c] && stat[c].last >= PR.from);
+    if (!seen && !picks.some(p => p.concept === c) && mathTemplatesFor(c).length) { picks.push({concept: c}); prN++; }
+  }
   const gapOf = d => d ? (Date.parse(day) - Date.parse(d)) / 864e5 : 30;
-  const score = c => { const t = stat[c], last = [t && t.last, served[c]].filter(Boolean).sort().pop(); return gapOf(last) + (t ? 7 * (1 - t.ok / t.n) : 3) + R.next(); };
+  const score = c => { const t = stat[c], last = [t && t.last, served[c]].filter(Boolean).sort().pop(); return gapOf(last) + (t ? 7 * (1 - t.ok / t.n) : 3) + (PR && PR.concepts.includes(c) ? PR.bonus : 0) + R.next(); };
   const concepts = [...new Set(MATH_GEN.map(t => t.concept))].filter(c => !picks.some(p => p.concept === c))
     .map(c => [c, score(c)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
   for (const c of concepts) { if (picks.length >= MATH_DAILY_COUNT) break; picks.push({concept: c}); }
