@@ -54,7 +54,7 @@ function mathFirstRows() {
   }
   return out.sort((a, b) => a.time.localeCompare(b.time));
 }
-// 出當天的題組：①家長教過的觀念回測 ②錯題滿 3 天、14 天換數字回測（①②合計最多 3 題）③其餘從舊單元挑「比較久沒練＋比較常錯」的觀念。
+// 出當天的題組：①家長教過的觀念回測 ②錯題滿 3 天、14 天換數字回測（①②合計最多 3 題）③優先複習觀念還沒出過的（一天最多 3 題）④其餘從舊單元挑「比較久沒練＋比較常錯」的觀念。
 function mathGenSet(day) {
   const st = mathStore(), id = 'math-' + day.replace(/-/g, '');
   if (st.gen[id]) return st.gen[id];
@@ -74,9 +74,17 @@ function mathGenSet(day) {
   for (const x of due) { if (picks.length >= MATH_RETEST_MAX) break; if (!picks.some(p => p.concept === x.r.concept)) picks.push({concept: x.r.concept, unit: x.r.unit, retest: x.key}); }
   const R = mathRng(mathSeed(id)), stat = {}, served = {};
   for (const r of hist) { const t = stat[r.concept] ||= {n: 0, ok: 0, last: ''}; t.n++; if (r.correct) t.ok++; t.last = r.day; }
-  for (const s of Object.values(st.gen)) if (s.date < day) for (const q of s.questions) if (!served[q.concept] || served[q.concept] < s.date) served[q.concept] = s.date;
+  for (const s of Object.values(st.gen)) if (s.date < day && !s.trial) for (const q of s.questions) if (!served[q.concept] || served[q.concept] < s.date) served[q.concept] = s.date;
+  // 優先複習的觀念（math-gen.js 的 MATH_PRIORITY）：從 from 那天起還沒出過的先排。
+  const PR = typeof MATH_PRIORITY !== 'undefined' && day >= MATH_PRIORITY.from ? MATH_PRIORITY : null;
+  let prN = 0;
+  if (PR) for (const c of PR.concepts) {
+    if (prN >= PR.perDay || picks.length >= MATH_DAILY_COUNT) break;
+    const seen = (served[c] && served[c] >= PR.from) || (stat[c] && stat[c].last >= PR.from);
+    if (!seen && !picks.some(p => p.concept === c) && mathTemplatesFor(c).length) { picks.push({concept: c}); prN++; }
+  }
   const gapOf = d => d ? (Date.parse(day) - Date.parse(d)) / 864e5 : 30;
-  const score = c => { const t = stat[c], last = [t && t.last, served[c]].filter(Boolean).sort().pop(); return gapOf(last) + (t ? 7 * (1 - t.ok / t.n) : 3) + R.next(); };
+  const score = c => { const t = stat[c], last = [t && t.last, served[c]].filter(Boolean).sort().pop(); return gapOf(last) + (t ? 7 * (1 - t.ok / t.n) : 3) + (PR && PR.concepts.includes(c) ? PR.bonus : 0) + R.next(); };
   const concepts = [...new Set(MATH_GEN.map(t => t.concept))].filter(c => !picks.some(p => p.concept === c))
     .map(c => [c, score(c)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
   for (const c of concepts) { if (picks.length >= MATH_DAILY_COUNT) break; picks.push({concept: c}); }
@@ -132,7 +140,7 @@ function mathPartOk(part, raw) {
   return [part.answer, ...(part.alt || [])].some(x => mathNear(p.v, x));
 }
 function mathAnswerText(q) {
-  return q.type === 'choice' ? '(' + (q.ans + 1) + ') ' + q.opts[q.ans] : q.parts.map(p => p.label + ' ' + p.answer + (p.unit ? ' ' + p.unit : '')).join('；');
+  return q.type === 'choice' ? '(' + (q.ans + 1) + ') ' + q.opts[q.ans] : q.parts.map(p => p.label + ' ' + (p.show != null ? p.show : p.answer) + (p.unit ? ' ' + p.unit : '')).join('；');
 }
 
 function mathStem(t) { return E(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }
@@ -181,6 +189,17 @@ function mathNext() {
 function mathLeave() { mathUi = {set: null, pos: 0, phase: 'ask', last: null}; page('lab'); }
 function mathReview(id) { mathUi = {set: id, pos: 0, phase: 'review', last: null}; page('lab'); }
 
+// 再想一下：只錯一格時點出哪一格對、哪一格錯，有該格的提示就用它；兩格剛好放反也直接說。
+function mathHint(q, last) {
+  const lp = last && last.parts, qp = q.parts || [];
+  if (!lp || qp.length < 2) return {msg: '這次還不對。', tip: q.tip};
+  if (qp.length === 2 && !lp[0].ok && !lp[1].ok && mathPartOk(qp[0], lp[1].answer) && mathPartOk(qp[1], lp[0].answer))
+    return {msg: '兩個數字都算對了，但是「' + qp[0].label + '」和「' + qp[1].label + '」兩格放反了。', tip: q.tip};
+  const okL = qp.filter((p, i) => lp[i] && lp[i].ok).map(p => p.label), bad = qp.filter((p, i) => lp[i] && !lp[i].ok);
+  if (!okL.length) return {msg: '這次還不對。', tip: q.tip};
+  const hints = bad.filter(p => p.hint).map(p => p.hint);
+  return {msg: '「' + okL.join('、') + '」對了！「' + bad.map(p => p.label).join('、') + '」再檢查。', tip: hints.length ? hints.join(' ') : q.tip};
+}
 function mathSteps(q) {
   return '<p><b>記法：</b>' + E(q.tip) + '</p><ol class="math-steps">' + q.steps.map(s => '<li>' + E(s) + '</li>').join('') + '</ol>';
 }
@@ -216,7 +235,8 @@ function mathQuestionScreen() {
     if (reading) body += mathReadBlock(q);
     if (!reading || mathUi.read && mathUi.read.done) body += mathInputs(q, false);
   } else if (mathUi.phase === 'hint') {
-    body += mathInputs(q, true) + '<aside class="feedback"><h3>🔭 再想一下</h3><p>' + (last.parts && last.parts.some(p => p.ok) ? '有一格對了，另一格再檢查。' : '這次還不對。') + '</p><p><b>提示：</b>' + E(q.tip) + '</p></aside>' +
+    const h = mathHint(q, last);
+    body += mathInputs(q, true) + '<aside class="feedback"><h3>🔭 再想一下</h3><p>' + E(h.msg) + '</p><p><b>提示：</b>' + E(h.tip) + '</p></aside>' +
       '<div class="actions">' + btn('看提示再算一次', 'mathRetry()', 'primary') + '</div>';
   } else {
     const ok = last ? last.correct : mathRun(set.id).rows.some(r => r.q === q.id && r.correct);
