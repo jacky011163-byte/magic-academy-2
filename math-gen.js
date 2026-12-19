@@ -286,11 +286,88 @@ const MATH_GEN = [
     return {stem: `爸爸走 ${a} 步的時間，妹妹走了 ${b} 步；爸爸走 ${c} 步的距離，妹妹要走 ${d} 步。爸爸的速度是妹妹的**幾倍**？`, parts: [{label: '幾倍', answer: v, unit: '倍'}],
       tip: '速度＝每步多長×同時間走幾步。用「妹妹一步」當單位。', steps: [`距離：爸爸 1 步＝妹妹 ${frM(d, c)} 步。`, `同一段時間：爸爸走 ${a} 步＝妹妹的 ${a}×${frM(d, c)}＝${mathR2(a * d / c)} 步；妹妹走 ${b} 步。`, `爸爸÷妹妹＝${mathR2(a * d / c)}÷${b}＝${v} 倍。`],
       read: {ask: ['爸爸速度是妹妹的幾倍', '爸爸一步是妹妹的幾步', '妹妹走了幾步'], key: ['同時間走的步數和每步長度都要算', '只比同時間走的步數', '只比每步的長度']}};
+  }}  ,
+  // 家長 12/19 再加 8 種題型；試做模式可用 &mathtry=加題 一次看全部。
+  {unit: '評量 三角形三邊', concept: '三角形三邊', tryTag: '加題', skill: '兩邊差＜第三邊＜兩邊和', make(R) {
+    const a = R.int(2, 8), b = R.int(a + 2, 15), lo = b - a, hi = b + a, no = R.next() < 0.7;
+    const ins = [], outs = [lo, hi, hi + 1, hi + 2].concat(lo > 1 ? [lo - 1] : []);
+    for (let x = lo + 1; x < hi; x++) ins.push(x);
+    const take = (arr, n) => { const c = arr.slice(), r = []; while (r.length < n && c.length) r.push(c.splice(Math.floor(R.next() * c.length), 1)[0]); return r; };
+    const right = no ? R.pick(outs) : R.pick(ins), wrong = take((no ? ins : outs).filter(x => x !== right), 3);
+    const o = mathShuffle(R, [right, ...wrong].map(x => x + ' 公分'));
+    return {stem: `一個三角形的兩邊是 ${a} 公分和 ${b} 公分，下面哪一個**${no ? '不可能' : '可能'}**是第三邊的長？`, opts: o.opts, ans: o.ans,
+      tip: '三角形任兩邊的和要大於第三邊：第三邊要比「兩邊的差」大、比「兩邊的和」小，剛好等於也不行。', steps: [`兩邊的差＝${b}−${a}＝${lo}，兩邊的和＝${b}＋${a}＝${hi}。`, `第三邊要在 ${lo} 和 ${hi} 中間：${lo}＜第三邊＜${hi}（等於 ${lo} 或 ${hi} 都圍不起來）。`, `${right} 公分${no ? '不在這個範圍裡，所以不可能' : '在這個範圍裡，所以可能'}。題目問的是「${no ? '不可能' : '可能'}」，要看清楚。`],
+      read: {ask: [`哪一個${no ? '不可能' : '可能'}是第三邊`, `哪一個${no ? '可能' : '不可能'}是第三邊`, '三角形的周長是多少'], key: ['第三邊比兩邊差大、比兩邊和小', '第三邊可以等於兩邊的和', '第三邊一定比另外兩邊都長']}};
+  }},
+  {unit: '評量 和差問題', concept: '和差問題', tryTag: '加題', skill: '(和−差)÷2＝小的', make(R) {
+    let s, d; do { s = R.int(6, 60); d = R.int(2, s - 2); } while ((s - d) % 2);
+    const [big, small, unit] = R.pick([['飲料', '瓶子', '元'], ['筆', '筆蓋', '元'], ['書', '書套', '元'], ['大桶', '小桶', '公升']]), x = (s - d) / 2;
+    const cw = {'飲料': '瓶', '筆': '支', '書': '本'}[big] || '個', ask = unit === '元' ? `${small}幾元` : `${small}裝幾${unit}`;
+    return {stem: unit === '元' ? `一${cw}${big}連${small}一共 ${s} 元，${big}比${small}貴 ${d} 元。**${ask}**？` : `${big}和${small}一共裝 ${s} 公升水，${big}比${small}多裝 ${d} 公升。**${ask}**？`, parts: [{label: small, answer: x, unit}],
+      tip: '「比…多（貴）幾」是相差，不是其中一個的數量。和減掉差，剩下兩個一樣多，再除以 2。', steps: [`和＝${s}，差＝${d}。`, `先把多的 ${d} 拿掉：${s}−${d}＝${s - d}，這時兩個一樣多。`, `${small}＝${s - d}÷2＝${x}${unit}（${big}＝${x}＋${d}＝${x + d}${unit}）。`, `檢查：${x}＋${x + d}＝${s} ✓，${x + d}−${x}＝${d} ✓。直接算 ${s}−${d}＝${s - d} 是錯的。`],
+      read: {ask: [ask, `${big}多少`, '兩個一共多少'], key: [`${d} 是兩個相差的，不是${big}的`, `${big}就是 ${d}${unit}`, `${small}＝${s}−${d}`]}};
+  }},
+  {unit: '評量 四邊形', concept: '四邊形性質', tryTag: '加題', skill: '看邊和角的條件分辨四邊形', make(R) {
+    const a = R.int(3, 9), b = R.int(a + 2, 15);
+    const K = [
+      {ans: '箏形', fact: R.pick([`兩組相鄰的邊分別相等，但四邊不全相等`, `AB＝AD＝${a} 公分，CB＝CD＝${b} 公分`]), opts: ['梯形', '平行四邊形', '菱形'], why: '兩組「相鄰」的邊分別相等就是箏形；它沒有一定平行的邊，所以不是梯形。'},
+      {ans: '梯形', fact: '只有一組對邊平行', opts: ['平行四邊形', '箏形', '長方形'], why: '只有一組對邊平行是梯形；兩組都平行才是平行四邊形。'},
+      {ans: '平行四邊形', fact: '兩組對邊分別平行，四邊不全相等，四個角都不是直角', opts: ['梯形', '箏形', '菱形'], why: '兩組對邊都平行是平行四邊形；四邊不全相等所以不是菱形。'},
+      {ans: '菱形', fact: '四邊都相等，四個角都不是直角', opts: ['正方形', '長方形', '梯形'], why: '四邊都相等是菱形；角不是直角，所以不是正方形。'},
+      {ans: '長方形', fact: '四個角都是直角，長和寬不一樣長', opts: ['正方形', '梯形', '箏形'], why: '四個角都是直角是長方形；長和寬不一樣，所以不是正方形。'}
+    ], k = R.pick(K), o = mathShuffle(R, [k.ans, ...k.opts]);
+    return {stem: `一個四邊形 ABCD（依順序連起來），${k.fact}。它**一定是**什麼形？`, opts: o.opts, ans: o.ans,
+      tip: '先分清楚「對邊」（不相連的兩邊）和「相鄰的邊」（連在一起的兩邊），再看平行、等長和直角。', steps: [`ABCD 依順序連：AB 和 CD、AD 和 BC 是對邊；AB 和 AD 是相鄰的邊。`, `條件：${k.fact}。`, k.why],
+      read: {ask: ['這個四邊形一定是什麼形', '這個四邊形有幾組平行邊', '這個四邊形的周長是多少'], key: [k.ans === '箏形' ? '相等的是「相鄰」的邊，不是對邊' : k.ans === '梯形' ? '只有「一組」對邊平行' : k.ans === '長方形' ? '四個角都是直角，但長和寬不一樣' : k.ans === '菱形' ? '四邊都相等，但角不是直角' : '兩組對邊都平行，但邊和角都沒有更多條件', '相等的是對邊', '看起來像什麼就是什麼']}};
+  }},
+  {unit: '評量 多邊形內角和', concept: '多邊形內角和', tryTag: '加題', skill: '內角和＝(邊數−2)×180', make(R) {
+    const n = R.pick([5, 6, 8, 9, 10, 12, 15, 18]), S = (n - 2) * 180, back = R.next() < 0.35;
+    if (back) return {stem: `一個多邊形的**內角和**是 ${S} 度，它是**幾邊形**？`, parts: [{label: '邊數', answer: n, unit: '邊形'}],
+      tip: '從一個頂點畫對角線，n 邊形會分成 (n−2) 個三角形，內角和＝(n−2)×180。', steps: [`${S}÷180＝${n - 2}，可以分成 ${n - 2} 個三角形。`, `三角形個數＝邊數−2，所以邊數＝${n - 2}＋2＝${n}。`, `是 ${n} 邊形。`],
+      read: {ask: ['它是幾邊形', '每個內角幾度', '它有幾條對角線'], key: ['內角和÷180 再加 2 是邊數', '內角和÷180 就是邊數', '內角和÷360 就是邊數']}};
+    return {stem: `正 ${n} 邊形的**內角和**是幾度？**每一個內角**是幾度？`, parts: [{label: '內角和', answer: S, unit: '度'}, {label: '一個內角', answer: S / n, unit: '度', hint: `正 ${n} 邊形每個內角一樣大，內角和平分給 ${n} 個角。`}],
+      tip: '從一個頂點畫對角線，n 邊形會分成 (n−2) 個三角形，內角和＝(n−2)×180，不是 n×180。', steps: [`從一個頂點畫對角線，${n} 邊形分成 ${n}−2＝${n - 2} 個三角形。`, `內角和＝${n - 2}×180＝${S} 度。`, `正 ${n} 邊形 ${n} 個角一樣大：${S}÷${n}＝${S / n} 度。`],
+      read: {ask: ['內角和幾度、每個內角幾度', '每個外角幾度', '它有幾條邊'], key: [`${n} 邊形可以分成 ${n - 2} 個三角形`, `${n} 邊形可以分成 ${n} 個三角形`, '每個多邊形內角和都是 360 度']}};
+  }},
+  {unit: '評量 小數乘除', concept: '小數乘法', tryTag: '加題', skill: '乘 0.1、0.01 小數點往左移', make(R) {
+    const ops = [['×', 0.1, -1], ['×', 0.01, -2], ['×', 0.001, -3], ['÷', 0.1, 1], ['÷', 0.01, 2]];
+    let o1, o2; do { o1 = R.pick(ops); o2 = R.pick(ops); } while (o1[0] === '÷' && o2[0] === '÷' || o1[2] + o2[2] === 0 || o1[2] + o2[2] < -3);
+    const a = R.pick([R.int(2, 99), R.int(11, 99) / 10]), net = o1[2] + o2[2], dp = Math.max(0, -net + 1) + 2, ans = +(a * 10 ** net).toFixed(dp);
+    const mv = (op) => op[2] < 0 ? `乘 ${op[1]}：小數點往左移 ${-op[2]} 位` : `除以 ${op[1]}：小數點往右移 ${op[2]} 位`;
+    const mid = +(a * 10 ** o1[2]).toFixed(dp + 1);
+    return {stem: `計算：${a}${o1[0]}${o1[1]}${o2[0]}${o2[1]}＝？`, parts: [{label: '答案', answer: ans}],
+      tip: '乘 0.1、0.01、0.001，小數點往左移 1、2、3 位；除以 0.1、0.01，小數點往右移 1、2 位。位數不夠要補 0。', steps: [`${a}${o1[0]}${o1[1]}＝${mid}（${mv(o1)}）。`, `${mid}${o2[0]}${o2[1]}＝${ans}（${mv(o2)}）。`, `檢查：一共${net < 0 ? `往左移 ${-net} 位` : `往右移 ${net} 位`}，${a} 變成 ${ans}。`],
+      read: {ask: ['算出來是多少', '一共有幾位小數', '先算哪一個'], key: ['乘 0.1、0.01 小數點往左移，位數不夠補 0', '乘 0.1 數字會變大', '乘 0.01 小數點往右移 2 位']}};
+  }},
+  {unit: '評量 速度和時間', concept: '速度時間反比', tryTag: '加題', skill: '路程不變：速度×時間不變', make(R) {
+    const [up, t] = R.pick([[25, 20], [100, 50], [60, 37.5], [150, 60], [-20, 25], [-50, 100], [-60, 150]]), f = 1 + up / 100;
+    let D, v, T, T2; do { D = R.int(3, 12) * 60; v = R.pick([30, 40, 60, 80, 120]); T = D / v; T2 = D / (v * f); } while (!Number.isInteger(Math.round(T2 * 1e6) / 1e4) || !Number.isInteger(T * 100));
+    const faster = up > 0, what = faster ? '減少' : '增加';
+    return {stem: `走同一段路，如果速度${faster ? '增加' : '減少'} ${Math.abs(up)}%，所花的時間會**${what}百分之幾**？`, parts: [{label: what, answer: t, unit: '%'}],
+      tip: '路程不變時，速度×時間＝路程不變：速度變成幾倍，時間就變成它的倒數倍。時間不會也' + what + '一樣的百分比。', steps: [`速度${faster ? '增加' : '減少'} ${Math.abs(up)}%，變成原來的 ${mathR2(f)} 倍。`, `路程不變，時間變成 1÷${mathR2(f)}＝${+(1 / f).toFixed(4)} 倍。`, `時間${what} ${faster ? `1−${+(1 / f).toFixed(4)}` : `${+(1 / f).toFixed(4)}−1`}＝${+Math.abs(1 - 1 / f).toFixed(4)}，也就是 ${t}%。`, `舉例：路程 ${D} 公里、時速 ${v} 公里要 ${T} 小時；時速變 ${mathR2(v * f)} 公里，要 ${mathR2(T2)} 小時，${what} ${mathR2(Math.abs(T - T2))}÷${T}＝${t}% ✓。`],
+      read: {ask: [`時間${what}百分之幾`, `速度${faster ? '增加' : '減少'}百分之幾`, '路程是多少'], key: ['路程不變，速度和時間成反比', `時間也${what}一樣的百分比`, '速度和時間成正比']}};
+  }},
+  {unit: '評量 環形跑道', concept: '環形跑道', tryTag: '加題', skill: '同向追及：快的多跑一圈', make(R) {
+    let a, b, T; do { a = R.int(4, 12) * 10; b = R.int(a / 10 + 1, 20) * 10; T = a * b / (b - a); } while (!Number.isInteger(T) || T > 900 || !Number.isInteger(T / a) || T / a > 8);
+    const L = R.pick([300, 400, 500]), laps = T / a, lapsB = T / b;
+    return {stem: `一條環形跑道一圈 ${L} 公尺。甲跑一圈要 ${a} 秒，乙跑一圈要 ${b} 秒。兩人同時從同一點**同方向**出發，**幾秒後**甲第一次追上乙？那時甲跑了幾圈？`, parts: [{label: '追上', answer: T, unit: '秒'}, {label: '甲跑了', answer: laps, unit: '圈', hint: `追上的秒數÷甲跑一圈的 ${a} 秒，就是甲跑的圈數。`}],
+      tip: '同方向跑，甲第一次追上乙時，甲剛好比乙多跑一圈。用「每秒跑幾分之幾圈」相減，算多跑一圈要幾秒。', steps: [`甲每秒跑 1/${a} 圈，乙每秒跑 1/${b} 圈。`, `每秒甲多跑 1/${a}−1/${b}＝${frM(b - a, a * b)} 圈。`, `多跑 1 圈要 1÷${frM(b - a, a * b)}＝${T} 秒。`, `甲跑了 ${T}÷${a}＝${laps} 圈，乙跑了 ${T}÷${b}＝${lapsB} 圈，正好差 1 圈 ✓。（跑道多長不影響答案）`],
+      read: {ask: ['幾秒後甲追上乙、甲跑了幾圈', '甲跑一圈要幾秒', '跑道一圈幾公尺'], key: ['同方向追上時，甲比乙多跑一圈', '追上時兩人跑的路一樣長', '要用跑道長度除以秒數']}};
+  }},
+  {unit: '評量 公因數植樹', concept: '公因數', tryTag: '加題', skill: '間隔最大＝最大公因數；圍一圈：棵數＝周長÷間隔', make(R) {
+    let g, p, q; do { g = R.pick([4, 5, 6, 8, 9, 10, 12, 15, 18, 20, 24, 36]); p = R.int(2, 9); q = R.int(2, 9); } while (p === q || gcdM(p, q) !== 1);
+    const A = g * Math.max(p, q), B = g * Math.min(p, q), P = 2 * (A + B), n = P / g;
+    return {stem: `一塊長方形空地長 ${A} 公尺、寬 ${B} 公尺。沿著四周種樹，四個角都要種，每兩棵的間隔一樣長，而且**間隔要最長**。間隔幾公尺？一共要種**幾棵**樹？`, parts: [{label: '間隔', answer: g, unit: '公尺'}, {label: '樹', answer: n, unit: '棵', hint: '圍成一圈時，頭尾是同一棵：棵數＝周長÷間隔，不用再加 1。'}],
+      tip: '間隔要能同時分完長和寬，又要最長，就是長和寬的最大公因數；繞一圈種，棵數＝周長÷間隔。', steps: [`間隔要同時是 ${A} 和 ${B} 的因數，又要最長：${A} 和 ${B} 的最大公因數是 ${g}。`, `周長＝(${A}＋${B})×2＝${P} 公尺。`, `繞一圈頭尾接在一起：${P}÷${g}＝${n} 棵。`, `檢查：長邊分 ${A / g} 段、寬邊分 ${B / g} 段，(${A / g}＋${B / g})×2＝${n} ✓。`],
+      read: {ask: ['間隔幾公尺、要種幾棵樹', '空地面積多少', '長比寬多幾公尺'], key: ['間隔是長和寬的最大公因數', '間隔是長和寬的最小公倍數', '圍一圈的棵數要再加 1']}};
   }}
+
 ];
-// 家長 12/19：以下觀念優先複習。from 起每天先排還沒練過的（一天最多 3 題，排在回測之後、補滿 5 題為止），練過以後也比較常出。
-const MATH_PRIORITY = {from: '2026-12-20', perDay: 3, bonus: 4, concepts: ['相遇追及', '分數裂項', '路徑數', '人數問題', '分數應用', '時鐘快慢', '濃度', '賺賠', '表面積與體積', '機率', '百分比', '平均', '看錯除法', '因數', '容斥', '速度比']};
+// 家長 12/19：以下觀念優先複習（後 8 個是 12/19 再加的）。from 起每天先排還沒練過的（一天最多 3 題，排在回測之後、補滿 5 題為止），練過以後也比較常出。
+const MATH_PRIORITY = {from: '2026-12-20', perDay: 3, bonus: 4, concepts: ['相遇追及', '分數裂項', '路徑數', '人數問題', '分數應用', '時鐘快慢', '濃度', '賺賠', '表面積與體積', '機率', '百分比', '平均', '看錯除法', '因數', '容斥', '速度比', '三角形三邊', '和差問題', '四邊形性質', '多邊形內角和', '小數乘法', '速度時間反比', '環形跑道', '公因數']};
 function gcdM(a, b) { return b ? gcdM(b, a % b) : a; }
+// 選擇題選項打亂：第 0 個是正解，回傳打亂後的選項和正解位置。
+function mathShuffle(R, arr) { const o = arr.map((x, i) => [x, i]); for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(R.next() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return {opts: o.map(x => x[0]), ans: o.findIndex(x => x[1] === 0)}; }
 function frM(n, d) { const g = gcdM(n, d); return d / g === 1 ? String(n / g) : `${n / g}/${d / g}`; }
 // 舊題的單元名換成觀念（樣板的 concept 用同一套名字）。
 const MATH_CONCEPT_ALIAS = {'比與比例式': '比與比例', '比的應用': '比與比例', '比例': '正比', '正反比': '反比', '表面積': '柱體體積', '容積': '柱體體積', '母子和差': '分數和差', '看錯數字': '分數和差'};
@@ -307,5 +384,5 @@ function mathTemplatesFor(concept, unit) {
 function mathMakeQ(tpl, seed, id, extra) {
   const o = tpl.make(mathRng(seed));
   return Object.assign({id, unit: tpl.unit, concept: tpl.concept, skill: tpl.skill, level: '標準', type: 'fill',
-    stem: o.stem, parts: o.parts, tip: o.tip, steps: o.steps, read: o.read, source: '自編（換數字）'}, extra || {});
+    stem: o.stem, parts: o.parts, tip: o.tip, steps: o.steps, read: o.read, source: '自編（換數字）'}, o.opts ? {type: 'choice', opts: o.opts, ans: o.ans, parts: []} : null, extra || {});
 }
