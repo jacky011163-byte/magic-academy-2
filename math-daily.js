@@ -6,6 +6,8 @@ const MATH_REWARD_GEMS = 3;
 let mathUi = {set: null, pos: 0, phase: 'ask', last: null};
 // 12/15 改版：12/16 起（家長 12/15 下午改）沒有寫好的題組，就用 math-gen.js 依紀錄換數字出題（出了就存進 S.math.gen，當天不再變）。
 const MATH_DAILY_COUNT = 5, MATH_RETEST_MAX = 3;
+// 12/19 家長：每天 3 回合、每回合 5 題，做完一回合就出現下一回合。每回合 1 個新觀念，其他是綜合練習（錯過的觀念先出）。第 1 回合算當天完成，第 2、3 回合是加練。
+const MATH_ROUNDS = 3;
 
 function mathStore() {
   if (!S.math || S.math.version !== 1) S.math = {version: 1, runs: {}, claims: []};
@@ -36,8 +38,18 @@ function mathTrySet(day) {
 function mathToday() {
   const today = date(), sets = mathSets(), tryset = mathTrySet(today);
   if (tryset) return tryset;
-  return sets.find(s => s.date === today) || sets.find(s => s.date > today && !mathComplete(s)) ||
+  const first = sets.find(s => s.date === today) || sets.find(s => s.date > today && !mathComplete(s)) ||
     (typeof MATH_GEN !== 'undefined' ? mathGenSet(today) : null);
+  if (!first || first.trial || first.id !== 'math-' + today.replace(/-/g, '')) return first;
+  let cur = first;
+  for (let n = 2; n <= MATH_ROUNDS && mathComplete(cur); n++) { const nx = mathStore().gen[first.id + '-r' + n]; if (!nx) break; cur = nx; }
+  return cur;
+}
+// 下一回合：這一回合做完、還沒到第 3 回合，而且是今天的換數字題組。
+function mathCanNext(set) { return !!set && !set.trial && set.date === date() && /^math-\d{8}(-r\d)?$/.test(set.id) && (set.round || 1) < MATH_ROUNDS && mathComplete(set); }
+function mathNextRound(id) {
+  const set = mathSet(id); if (!mathCanNext(set)) return;
+  const nx = mathGenSet(set.date, (set.round || 1) + 1); save(); mathStart(nx.id);
 }
 function mathDay(iso) { return new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(iso)); }
 function mathAddDays(d, n) { return new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
@@ -55,44 +67,50 @@ function mathFirstRows() {
   return out.sort((a, b) => a.time.localeCompare(b.time));
 }
 // 出當天的題組：①家長教過的觀念回測 ②錯題滿 3 天、14 天換數字回測（①②合計最多 3 題）③優先複習觀念還沒出過的（一天最多 3 題）④其餘從舊單元挑「比較久沒練＋比較常錯」的觀念。
-function mathGenSet(day) {
-  const st = mathStore(), id = 'math-' + day.replace(/-/g, '');
+function mathGenSet(day, round) {
+  round = round || 1;
+  const st = mathStore(), base = 'math-' + day.replace(/-/g, ''), id = round > 1 ? base + '-r' + round : base;
   if (st.gen[id]) return st.gen[id];
-  const hist = mathFirstRows().filter(r => r.day < day), used = new Set(), picks = [];
+  // 第 2、3 回合也看今天前面回合的作答（今天錯的觀念會換數字再出一次）。
+  const hist = mathFirstRows().filter(r => round > 1 ? r.day <= day : r.day < day), used = new Set(), picks = [];
   for (const s of Object.values(st.gen)) for (const q of s.questions) if (q.retest) used.add(q.retest);
-  for (const t of st.taught) {
+  if (round === 1) for (const t of st.taught) {
     const key = 'taught:' + t.concept + ':' + t.time;
     if (!used.has(key) && mathDay(t.time) < day && mathTemplatesFor(t.concept).length && picks.length < MATH_RETEST_MAX) picks.push({concept: t.concept, retest: key});
   }
   const due = [];
-  for (const r of hist) if (!r.correct) for (const n of [3, 14]) {
+  if (round === 1) for (const r of hist) if (!r.correct) for (const n of [3, 14]) {
     const key = r.q + '@' + n, d = mathAddDays(r.day, n);
     if (d <= day && !used.has(key) && mathTemplatesFor(r.concept, r.unit).length) due.push({d, key, r});
   }
   due.sort((a, b) => a.d.localeCompare(b.d));
   // 同一觀念一天最多回測 1 題，其餘留到之後（避免同一個不會的觀念一天連考好幾題）。
   for (const x of due) { if (picks.length >= MATH_RETEST_MAX) break; if (!picks.some(p => p.concept === x.r.concept)) picks.push({concept: x.r.concept, unit: x.r.unit, retest: x.key}); }
-  const R = mathRng(mathSeed(id)), stat = {}, served = {};
+  const R = mathRng(mathSeed(id)), stat = {}, served = {}, todayOk = new Set(), todayWrong = new Set();
   for (const r of hist) { const t = stat[r.concept] ||= {n: 0, ok: 0, last: ''}; t.n++; if (r.correct) t.ok++; t.last = r.day; }
-  for (const s of Object.values(st.gen)) if (s.date < day && !s.trial) for (const q of s.questions) if (!served[q.concept] || served[q.concept] < s.date) served[q.concept] = s.date;
+  for (const s of Object.values(st.gen)) if ((s.date < day || s.date === day && (s.round || 1) < round) && !s.trial) for (const q of s.questions) if (!served[q.concept] || served[q.concept] < s.date) served[q.concept] = s.date;
+  for (const r of hist) if (r.day === day) (r.correct ? todayOk : todayWrong).add(r.concept);
   // 優先複習的觀念（math-gen.js 的 MATH_PRIORITY）：從 from 那天起還沒出過的先排。
   const PR = typeof MATH_PRIORITY !== 'undefined' && day >= MATH_PRIORITY.from ? MATH_PRIORITY : null;
   let prN = 0;
   if (PR) for (const c of PR.concepts) {
-    if (prN >= PR.perDay || picks.length >= MATH_DAILY_COUNT) break;
+    if (prN >= (PR.perRound || PR.perDay) || picks.length >= MATH_DAILY_COUNT) break;
     const seen = (served[c] && served[c] >= PR.from) || (stat[c] && stat[c].last >= PR.from);
     if (!seen && !picks.some(p => p.concept === c) && mathTemplatesFor(c).length) { picks.push({concept: c}); prN++; }
   }
   const gapOf = d => d ? (Date.parse(day) - Date.parse(d)) / 864e5 : 30;
   const score = c => { const t = stat[c], last = [t && t.last, served[c]].filter(Boolean).sort().pop(); return gapOf(last) + (t ? 7 * (1 - t.ok / t.n) : 3) + (PR && PR.concepts.includes(c) ? PR.bonus : 0) + R.next(); };
-  const concepts = [...new Set(MATH_GEN.map(t => t.concept))].filter(c => !picks.some(p => p.concept === c))
-    .map(c => [c, score(c)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  // 錯過的觀念先出：最近一次第一次作答是答錯的（之後答對就回到一般排序）。今天已經答對的觀念，後面回合不再出。
+  const lastOk = {}; for (const r of hist) lastOk[r.concept] = r.correct;
+  const wrong = c => lastOk[c] === false;
+  const concepts = [...new Set(MATH_GEN.map(t => t.concept))].filter(c => !picks.some(p => p.concept === c) && !(round > 1 && todayOk.has(c) && !todayWrong.has(c)))
+    .map(c => [c, (wrong(c) ? 100 : 0) + score(c)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
   for (const c of concepts) { if (picks.length >= MATH_DAILY_COUNT) break; picks.push({concept: c}); }
   const questions = picks.map((p, i) => {
     const tpls = mathTemplatesFor(p.concept, p.unit), tpl = tpls[Math.floor(R.next() * tpls.length)];
-    return mathMakeQ(tpl, mathSeed(id + ':' + i + ':' + (p.retest || '')), 'g' + day.replace(/-/g, '').slice(2) + '-' + (i + 1), p.retest ? {retest: p.retest} : null);
+    return mathMakeQ(tpl, mathSeed(id + ':' + i + ':' + (p.retest || '')), 'g' + day.replace(/-/g, '').slice(2) + (round > 1 ? '-r' + round : '') + '-' + (i + 1), p.retest ? {retest: p.retest} : null);
   });
-  const set = {id, date: day, note: '舊單元綜合：' + [...new Set(questions.map(q => q.concept))].join('、'), questions};
+  const set = {id, date: day, round, note: '第 ' + round + ' 回合' + (round > 1 ? '（加練）' : '') + '：' + [...new Set(questions.map(q => q.concept))].join('、'), questions};
   st.gen[id] = set;
   return set;
 }
@@ -119,7 +137,7 @@ function mathParentPanel() {
       btn('已教過', 'mathTaught(' + E(JSON.stringify(a.concept)) + ')') + '</div>').join('') : '<p class="muted">目前沒有連錯 3 題的觀念。</p>') +
     (soon.length ? '<p class="muted">今天剛連錯 3 題：' + soon.map(a => E(a.concept)).join('、') + '（明天在這裡亮紅色）</p>' : '') + '</section>';
 }
-function mathMakeups() { const today = date(); return mathSets().filter(s => s.date < today && !mathComplete(s)); }
+function mathMakeups() { const today = date(); return mathSets().filter(s => s.date < today && (s.round || 1) === 1 && !mathComplete(s)); }
 
 // ---- 判分：只看數值。接受全形、千分位、單位文字、分數 3/4、帶分數 1又1/3 或 1 1/3、百分比。
 function mathParse(raw) {
@@ -252,9 +270,9 @@ function mathFinishScreen() {
   const set = mathSet(mathUi.set), run = mathRun(set.id);
   const first = set.questions.filter(q => mathFirst(run, q)?.correct).length;
   const fixed = set.questions.filter(q => !mathFirst(run, q)?.correct && run.rows.some(r => r.q === q.id && r.correct)).length;
-  $('#app').innerHTML = '<section class="quest panel math-lab"><small>研究院 · ' + E(set.date) + '</small><h1>🔬 今日研究完成！</h1>' +
+  $('#app').innerHTML = '<section class="quest panel math-lab"><small>研究院 · ' + E(set.date) + '</small><h1>🔬 ' + (set.round > 1 ? '第 ' + set.round + ' 回合完成！' : '今日研究完成！') + '</h1>' +
     '<div class="stats"><span><b>' + first + ' / ' + set.questions.length + '</b>第一次就答對</span><span><b>' + fixed + '</b>看提示後改對</span><span><b>＋' + (run.reward || 0) + '</b>寶石</span></div>' +
-    mathReviewList(set) + '<div class="actions">' + btn('回研究院', 'mathLeave()', 'primary') + '</div></section>';
+    mathReviewList(set) + '<div class="actions">' + (mathCanNext(set) ? btn('第 ' + ((set.round || 1) + 1) + ' 回合 →', "mathNextRound('" + set.id + "')", 'primary') + btn('回研究院', 'mathLeave()') : btn('回研究院', 'mathLeave()', 'primary')) + '</div></section>';
 }
 function mathReviewList(set) {
   const run = mathRun(set.id);
@@ -270,13 +288,13 @@ function mathHome() {
   const done = Object.values(st.runs).filter(r => r.complete).sort((a, b) => b.date.localeCompare(a.date));
   const card = s => {
     const r = mathRun(s.id), n = r ? s.questions.filter(q => mathDone(r, q)).length : 0, c = mathComplete(s);
-    return '<article class="panel math-card"><div><small>' + E(s.date) + (s.date === date() ? ' · 今天' : s.date > date() ? ' · 加練' : ' · 補做') + '</small><h2>每日數學 ' + s.questions.length + ' 題</h2><p>' + E(s.note || '') + '</p><progress value="' + n + '" max="' + s.questions.length + '"></progress><p>' + n + ' / ' + s.questions.length + ' 題' + (c ? ' · 已完成' : '') + '</p></div>' +
-      (c ? btn('看解說', "mathReview('" + s.id + "')") : btn(r ? '繼續 →' : '開始研究 →', "mathStart('" + s.id + "')", 'primary')) + '</article>';
+    return '<article class="panel math-card"><div><small>' + E(s.date) + (s.date === date() ? ' · 今天' : s.date > date() ? ' · 加練' : ' · 補做') + '</small><h2>每日數學 ' + (s.round ? '第 ' + s.round + ' 回合 · ' : '') + s.questions.length + ' 題</h2><p>' + E(s.note || '') + '</p><progress value="' + n + '" max="' + s.questions.length + '"></progress><p>' + n + ' / ' + s.questions.length + ' 題' + (c ? ' · 已完成' : '') + '</p></div>' +
+      (c ? (mathCanNext(s) ? btn('第 ' + ((s.round || 1) + 1) + ' 回合 →', "mathNextRound('" + s.id + "')", 'primary') : '') + btn('看解說', "mathReview('" + s.id + "')") : btn(r ? '繼續 →' : '開始研究 →', "mathStart('" + s.id + "')", 'primary')) + '</article>';
   };
-  $('#app').innerHTML = '<section class="math-lab-home"><div class="panel math-hero"><small>RESEARCH INSTITUTE</small><h1>🔬 研究院</h1><p>每天 5 題舊單元數學：先看懂「問什麼、關鍵條件」，再計算。錯過的觀念 3 天、14 天後換數字再考。完成一組得 ' + MATH_REWARD_GEMS + ' 寶石。</p></div>' +
+  $('#app').innerHTML = '<section class="math-lab-home"><div class="panel math-hero"><small>RESEARCH INSTITUTE</small><h1>🔬 研究院</h1><p>每天 3 回合、每回合 5 題舊單元數學（第 1 回合必做，第 2、3 回合加練）：先看懂「問什麼、關鍵條件」，再計算。錯過的觀念 3 天、14 天後換數字再考。完成一組得 ' + MATH_REWARD_GEMS + ' 寶石。</p></div>' +
     (today ? card(today) : '<section class="panel"><h2>今天的題目還沒準備好</h2><p>晚上整理好就會出現。</p></section>') +
     (make.length ? '<h2 class="math-sub">還沒做完的前幾天（選做）</h2>' + make.map(card).join('') : '') +
-    (done.length ? '<details class="panel"><summary>做過的題組（' + done.length + ' 組，可看解說）</summary>' + done.map(r => { const s = mathSet(r.id); return s ? '<p>' + E(s.date) + '　' + s.questions.filter(q => mathFirst(r, q)?.correct).length + '/5 第一次答對　' + btn('看解說', "mathReview('" + s.id + "')") + '</p>' : ''; }).join('') + '</details>' : '') +
+    (done.length ? '<details class="panel"><summary>做過的題組（' + done.length + ' 組，可看解說）</summary>' + done.map(r => { const s = mathSet(r.id); return s ? '<p>' + E(s.date) + '　' + (s.round > 1 ? '第 ' + s.round + ' 回合　' : '') + s.questions.filter(q => mathFirst(r, q)?.correct).length + '/' + s.questions.length + ' 第一次答對　' + btn('看解說', "mathReview('" + s.id + "')") + '</p>' : ''; }).join('') + '</details>' : '') +
     '</section>';
 }
 function mathReviewScreen() {
