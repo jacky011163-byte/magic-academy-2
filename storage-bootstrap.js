@@ -21,6 +21,8 @@
   const loadGameScript=src=>new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=()=>{s.remove();reject(Error('game_script_load_failed'))};document.body.append(s)});
   // 網站剛更新時，CDN 或瀏覽器可能暫時給新檔 404；重試兩次並繞過快取，避免整站卡住。
   const sources=trial?await trial.scripts():[...document.querySelectorAll('script[type="text/tingzhen-game"]')].map(node=>node.src);
+  // 載入速度（家長 12/19）：先讓瀏覽器同時下載全部程式檔，下面仍一支一支照順序執行，順序與重試都不變。
+  for(const src of sources){const l=document.createElement('link');l.rel='preload';l.as='script';l.href=src;document.head.append(l)}
   for(const src of sources){for(let attempt=0;;attempt++){try{await loadGameScript(attempt?src+(src.includes('?')?'&':'?')+'retry='+Date.now():src);break}catch(err){if(attempt>=2){console.error('game script failed',src);throw err}await new Promise(r=>setTimeout(r,1500*(attempt+1)))}}}
   if((original&&!valid(JSON.parse(original)))||!valid(S))throw Error('save_validation_failed');
   loadValidationFailed=false;saving=true;
