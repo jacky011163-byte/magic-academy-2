@@ -140,7 +140,7 @@ function mathPartOk(part, raw) {
   return [part.answer, ...(part.alt || [])].some(x => mathNear(p.v, x));
 }
 function mathAnswerText(q) {
-  return q.type === 'choice' ? '(' + (q.ans + 1) + ') ' + q.opts[q.ans] : q.parts.map(p => p.label + ' ' + p.answer + (p.unit ? ' ' + p.unit : '')).join('；');
+  return q.type === 'choice' ? '(' + (q.ans + 1) + ') ' + q.opts[q.ans] : q.parts.map(p => p.label + ' ' + (p.show != null ? p.show : p.answer) + (p.unit ? ' ' + p.unit : '')).join('；');
 }
 
 function mathStem(t) { return E(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }
@@ -189,6 +189,17 @@ function mathNext() {
 function mathLeave() { mathUi = {set: null, pos: 0, phase: 'ask', last: null}; page('lab'); }
 function mathReview(id) { mathUi = {set: id, pos: 0, phase: 'review', last: null}; page('lab'); }
 
+// 再想一下：只錯一格時點出哪一格對、哪一格錯，有該格的提示就用它；兩格剛好放反也直接說。
+function mathHint(q, last) {
+  const lp = last && last.parts, qp = q.parts || [];
+  if (!lp || qp.length < 2) return {msg: '這次還不對。', tip: q.tip};
+  if (qp.length === 2 && !lp[0].ok && !lp[1].ok && mathPartOk(qp[0], lp[1].answer) && mathPartOk(qp[1], lp[0].answer))
+    return {msg: '兩個數字都算對了，但是「' + qp[0].label + '」和「' + qp[1].label + '」兩格放反了。', tip: q.tip};
+  const okL = qp.filter((p, i) => lp[i] && lp[i].ok).map(p => p.label), bad = qp.filter((p, i) => lp[i] && !lp[i].ok);
+  if (!okL.length) return {msg: '這次還不對。', tip: q.tip};
+  const hints = bad.filter(p => p.hint).map(p => p.hint);
+  return {msg: '「' + okL.join('、') + '」對了！「' + bad.map(p => p.label).join('、') + '」再檢查。', tip: hints.length ? hints.join(' ') : q.tip};
+}
 function mathSteps(q) {
   return '<p><b>記法：</b>' + E(q.tip) + '</p><ol class="math-steps">' + q.steps.map(s => '<li>' + E(s) + '</li>').join('') + '</ol>';
 }
@@ -224,7 +235,8 @@ function mathQuestionScreen() {
     if (reading) body += mathReadBlock(q);
     if (!reading || mathUi.read && mathUi.read.done) body += mathInputs(q, false);
   } else if (mathUi.phase === 'hint') {
-    body += mathInputs(q, true) + '<aside class="feedback"><h3>🔭 再想一下</h3><p>' + (last.parts && last.parts.some(p => p.ok) ? '有一格對了，另一格再檢查。' : '這次還不對。') + '</p><p><b>提示：</b>' + E(q.tip) + '</p></aside>' +
+    const h = mathHint(q, last);
+    body += mathInputs(q, true) + '<aside class="feedback"><h3>🔭 再想一下</h3><p>' + E(h.msg) + '</p><p><b>提示：</b>' + E(h.tip) + '</p></aside>' +
       '<div class="actions">' + btn('看提示再算一次', 'mathRetry()', 'primary') + '</div>';
   } else {
     const ok = last ? last.correct : mathRun(set.id).rows.some(r => r.q === q.id && r.correct);
