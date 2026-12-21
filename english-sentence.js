@@ -10,9 +10,9 @@
 // 先不算進每日完成，也不給金幣寶石（家長 12/21 未定，先維持原本的完成規則）。
 const SENT_DAYS = [1, 3, 5];
 const SENT_BANK = [
-  {id: 's01', card: 'present-perfect', grammar: 'since＋have/has＋過去分詞', need: /\bsince\b/i, needWord: 'since', check: 'perfect',
-    ask: '你從什麼時候開始學一樣才藝或運動？用 since 寫你學了多久。'},
-  {id: 's02', card: 'present-perfect', grammar: 'for＋have/has＋過去分詞', need: /\bfor\b/i, needWord: 'for', check: 'perfect',
+  {id: 's01', card: 'perfect-duration', grammar: '主詞＋have/has＋過去分詞…＋since＋開始的時間', need: /\bsince\b/i, needWord: 'since', check: 'perfect',
+    ask: '選一樣你現在還在學的才藝或運動，用 since 寫你從什麼時候開始學。'},
+  {id: 's02', card: 'perfect-duration', grammar: '主詞＋have/has＋過去分詞…＋for＋一段時間', need: /\bfor\b/i, needWord: 'for', check: 'perfect',
     ask: '你住在現在的家多久了？用 for 寫。'},
   {id: 's03', card: 'present-perfect', grammar: 'Have you ever＋過去分詞？', need: /\bhave\s+you\s+ever\b/i, needWord: 'Have you ever', check: 'perfect', question: true,
     ask: '問朋友有沒有去過一個地方或做過一件事。用 Have you ever 寫一個問句。'},
@@ -45,7 +45,11 @@ const SENT_BANK = [
 ];
 const SENT_GUIDE = {
   need: w => '這題要用「' + w + '」，你的句子有用到嗎？',
-  perfect: '從以前到現在的事，動詞要用哪一種時態？have／has 後面接動詞的哪一種形？',
+  // 時態引導分三步依序問（GPT 017）：時間線索 → 主詞配 have／has → 動詞的形；只問不給答案。
+  perfect: (item, raw) => [
+    item?.question ? '① 這句是在問對方「有沒有做過」嗎？' : '① ' + (item?.needWord || 'since／for') + ' 說的是從以前開始的事，到現在還是這樣嗎？',
+    item?.question ? '② 問的是 you，句子開頭要用 Have 還是 Has？' : '② 主詞是' + sentSubject(raw) + '，要用 have 還是 has？',
+    '③ have／has 後面的動詞，要用原形還是過去分詞？想想 learn、live、be 會變成什麼。'].join('\n'),
   passive: '主角是自己做，還是「被」做？被做的時候，be 後面接動詞的哪一種形？',
   past: '這件事已經發生了嗎？發生過的事，動詞要變成什麼樣子？',
   causative: 'make／let 後面先放人，再接什麼？要不要加 to？',
@@ -62,6 +66,17 @@ const SENT_GUIDE = {
   short: '再多寫幾個字，把情境說完整。',
   english: '先寫出你會的英文字（例如 I、have、since），不會的再用中文。',
 };
+// 找句子的主詞給引導用（I、my mom、Mary and I…），找不到就問「誰」。
+function sentSubject(raw) {
+  const t = String(raw || '').replace(/[\u3400-\u9fff\uf900-\ufaff]+/g, ' ').match(/[A-Za-z][A-Za-z'’]*/g) || [];
+  if (!t.length) return '誰';
+  const low = t.map(x => x.toLowerCase());
+  let n = 1;
+  if (low[1] === 'and') n = 3;
+  else if (/^(?:my|your|his|her|our|their|the|this|that)$/.test(low[0])) n = 2;
+  const s = t.slice(0, n).map((x, i) => x.toLowerCase() === 'i' ? 'I' : i === 0 && /^(?:my|your|his|her|our|their|the|this|that|he|she|we|they|you|it)$/.test(low[0]) ? low[0] : x).join(' ');
+  return ' ' + s;
+}
 let sentFeedback = null;
 
 function sentStore() { return S.englishSentence || (S.englishSentence = {version: 1, runs: []}); }
@@ -115,7 +130,7 @@ function sentCheck(item, text) {
   const last = raw.replace(/[\s"」』）)]+$/, '').slice(-1);
   if (item.question ? !/[?？]/.test(last) : !/[.!?。！？]/.test(last)) issues.push({key: item.question ? 'question' : 'end', text: item.question ? SENT_GUIDE.question : SENT_GUIDE.end});
   if (item.need && !item.need.test(en)) issues.push({key: 'need', text: SENT_GUIDE.need(item.needWord)});
-  else if (!sentGrammarOK(item.check, words)) issues.push({key: item.check, text: SENT_GUIDE[item.check]});
+  else if (!sentGrammarOK(item.check, words)) { const g = SENT_GUIDE[item.check]; issues.push({key: item.check, text: typeof g === 'function' ? g(item, raw) : g}); }
   const bad = sentSpell(en);
   if (bad.length) issues.push({key: 'spell', text: SENT_GUIDE.spell(bad), words: bad});
   return issues;
@@ -266,7 +281,7 @@ function sentScreen() {
     '<p class="sent-grammar">目標：' + E(item.grammar) + '</p>';
   if (!run.complete) {
     const issues = run.first ? sentCheck(item, run.first.text) : [];
-    const ask = run.first ? '<div class="sent-guide" role="status"><p>先想一想，再改一次：</p><ul>' + issues.map(x => '<li>' + E(x.text) + '</li>').join('') + '</ul></div>' : '';
+    const ask = run.first ? '<div class="sent-guide" role="status"><p>先想一想，再改一次：</p><ul>' + issues.map(x => '<li>' + E(x.text).split('\n').join('<br>') + '</li>').join('') + '</ul></div>' : '';
     $('#app').innerHTML = head + (run.first ? '<p class="sent-mine">第一次：' + E(run.first.text) + '</p>' : '<p class="sent-tip">不會的字可以先寫中文。</p>') + ask +
       '<textarea id="sentInput" rows="3" maxlength="300" lang="en" autocomplete="off" autocapitalize="off" spellcheck="false">' + E(run.first?.text || '') + '</textarea>' +
       (fb.empty ? '<p class="sent-guide" role="status">先寫一句再檢查。</p>' : '') +
@@ -277,7 +292,7 @@ function sentScreen() {
   const box = fb.copyBox ? '<textarea class="sent-copybox" rows="8" readonly onclick="this.select()">' + E(sentCopyText(run)) + '</textarea><p>長按或全選，複製後貼給 Claude。</p>' : '';
   $('#app').innerHTML = head +
     '<p class="sent-mine">' + (run.revised ? '第一次：' + E(run.first.text) + '<br>修改後：' : '你的句子：') + E(last.text) + '</p>' +
-    '<div class="sent-guide" role="status">' + (left.length ? '<p>改好了！還不確定的地方，交給 Claude 一起看：</p><ul>' + left.map(x => '<li>' + E(x.text) + '</li>').join('') + '</ul>'
+    '<div class="sent-guide" role="status">' + (left.length ? '<p>改好了！還不確定的地方，交給 Claude 一起看：</p><ul>' + left.map(x => '<li>' + E(x.text).split('\n').join('<br>') + '</li>').join('') + '</ul>'
       : '<p>✓ 網站檢查都過了！</p>') + (run.chinese.length ? '<p>中文的字：' + E(run.chinese.join('、')) + '，Claude 教你英文怎麼說。</p>' : '') + '</div>' +
     '<p class="sent-actions">' + btn(fb.copied ? '✓ 已複製' : '📋 複製給 Claude', 'sentCopy()', 'primary') + btn('回首頁', 'sentLeave()') + '</p>' +
     (fb.copied ? '<p class="sent-tip">請家長貼給 Claude，改完再回來重寫一次。</p>' : '') + box + '</section>';

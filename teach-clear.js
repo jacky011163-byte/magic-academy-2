@@ -234,6 +234,22 @@ teacherKeyFor = function (q, lesson) {
   if (base === 'how-much-many' && !/\bhow\s+(?:much|many|_{2,})/i.test(stem + ' ' + ans)) return teachRegexKey(q);
   return base || teachRegexKey(q);
 };
+// 現在完成式分兩種卡（GPT 016）：ever／already 問經驗用 present-perfect；since／for 說「從過去持續到現在」用 perfect-duration，不混在同一張卡。
+TEACH_EXTRA_TALK['perfect-duration'] = {
+  talk: '事情從過去開始、到現在還是這樣，用 have／has＋過去分詞。since 後面接「開始的時間點」（since first grade、since 2020）；for 後面接「一段時間」（for three years、for two weeks）。I、you、we、they 和兩個人用 have，he、she、it 和一個人用 has。',
+  chant: 'since 接起點，for 接一段；持續到現在，have／has＋過去分詞。',
+  steps: ['看到 since 或 for：事情從過去開始，現在還是這樣嗎？', '主詞是幾個人：I／you／we／they／兩個人用 have，一個人用 has。', '動詞用過去分詞（be → been、live → lived、know → known）。'],
+  good: 'Mary and I have been friends since first grade. / He has lived here for three years.',
+  bad: 'Mary and I has been friends. → 兩個人用 have。 / I have lived here since three years. → 一段時間用 for。'
+};
+const TEACH_DURATION = /\bsince\b|\bfor\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|many|several|a few|a long|\d+)\b[^.?!]{0,15}?\b(?:years?|months?|weeks?|days?|hours?|minutes?|time|while)\b/i;
+const teachBeforeDuration = teacherKeyFor;
+teacherKeyFor = function (q, lesson) {
+  const key = teachBeforeDuration(q, lesson);
+  if (key !== 'present-perfect') return key;
+  const stem = String(q?.[0] || ''), ans = String(q?.[2] || '');
+  return (TEACH_DURATION.test(stem + ' ' + ans) || /^(?:since|for)$/i.test(ans.trim())) && !/\b(?:ever|already|never|yet|just)\b/i.test(stem + ' ' + ans) ? 'perfect-duration' : key;
+};
 function teachRuleCard(rule, example) {
   return '<section class="grammar-helper-memory teacher-voice"><h3>👩‍🏫 一句記法</h3>' +
     '<p class="grammar-helper-memory-line teacher-voice-chant">📌 口訣：' + E(rule) + '</p>' +

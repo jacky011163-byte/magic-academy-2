@@ -6,7 +6,8 @@
 function clueFirstClue(q) {
   const parts = typeof threeStepParts === 'function' ? threeStepParts(q?.[3]) : null;
   let clue = parts?.clue || (String(q?.[3] || '').match(/線索：([\s\S]*?)(?=規則：|②|$)/) || [])[1] || '';
-  clue = clue.replace(/[。；;，,\s]+$/, '').trim();
+  // 「＝」後面常是算好的結果（a quarter to seven＝6:45），第一次答錯只給線索，不給換算結果（GPT 016）。
+  clue = clue.replace(/\s*＝[^、，,；;。]*/g, '').replace(/[。；;，,、\s]+$/, '').trim();
   const ans = String(q?.[2] || '').replace(/[.。!?]+$/, '').trim().toLowerCase();
   // 線索裡如果直接寫出答案，就不用它，改給題型提示，避免第一次答錯就看到答案。
   if (!clue || ans.length >= 2 && ans.split(/\s*[;；]\s*/).some(x => x.length >= 2 && clue.toLowerCase().includes(x))) return '';
@@ -68,8 +69,15 @@ quest = function (...args) {
     if (!clueFirstActive(a)) return out;
     const q = questions(a)[a.pos], app = document.querySelector('#app');
     if (!app || !q) return out;
+    // 文法畫面（zone 0）會先把解說框換成小幫手教學卡，這裡移掉教學卡後要補回線索框，否則第一次答錯只剩重試鈕（GPT 016）。
     app.querySelectorAll('.grammar-helper').forEach(el => el.remove());
-    const fb = app.querySelector('.quest .feedback[role="status"]') || app.querySelector('.quest .feedback');
+    let fb = app.querySelector('.quest .feedback[role="status"]') || app.querySelector('.quest .feedback');
+    if (!fb) {
+      const retryBox = [...app.querySelectorAll('.quest .actions')].find(d => (d.innerHTML || '').includes('retry()'));
+      fb = document.createElement('div');
+      fb.className = 'feedback'; fb.setAttribute('role', 'status');
+      if (retryBox) retryBox.before(fb); else (app.querySelector('.quest .panel') || app.querySelector('.quest'))?.append(fb);
+    }
     if (fb) fb.innerHTML = '<b>還不對，先別看答案，想一想：</b><br>' + clueFirstText(q).split('\n').map(E).join('<br>') + '<br><small>再錯一次，就會看到完整解說。</small>';
     app.querySelectorAll('button').forEach(b => {
       const on = b.getAttribute('onclick') || '';
