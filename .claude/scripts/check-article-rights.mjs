@@ -30,7 +30,7 @@ const lit = (file, name) => fs.existsSync(path.join(ROOT, file)) ? literal(read(
 
 const AR = lit('article-rights-data.js', 'ARTICLE_RIGHTS');
 if (!AR?.items) { console.log('✗ 找不到 article-rights-data.js 的 ARTICLE_RIGHTS'); process.exit(1); }
-const LICENSES = ['公有領域', '自編', '家長同意公開', '私人教材', '待審核'];
+const LICENSES = ['公有領域', '自編', '家長同意公開', '政府開放資料', '私人教材', '待審核'];
 const FIELDS = ['title', 'author', 'url', 'edition', 'license', 'publicFrom'];
 
 // 1. 每筆權利紀錄的欄位
@@ -42,6 +42,7 @@ for (const [id, r] of Object.entries(AR.items)) {
     else if (r.publicFrom !== (r.died + 51) + '-01-01') errors.push(id + '：可公開日期應為 ' + (r.died + 51) + '-01-01（作者過世後第 50 年年底屆滿）');
     if (!r.url) warns.push(id + '：沒有來源網址（依通行版本打字），之後補上可核對的原文網址');
   }
+  if (r.license === '政府開放資料' && (!r.url || !/政府網站資料開放宣告/.test(r.note || '') || !/出處/.test(r.note || ''))) errors.push(id + '：政府開放資料要有原文網址，note 寫明依政府網站資料開放宣告與出處');
   if (r.license === '自編' && !r.url && /政府|國家公園|研究/.test(r.edition) && !(r.sources || []).length) errors.push(id + '：依公開資料自編的文章要列資料來源');
 }
 
@@ -61,7 +62,7 @@ for (const p of passages) {
   const r = AR.items[p.id], where = p.file + ' ' + p.id + '〈' + p.title + '〉';
   if (seen.has(p.id)) errors.push(where + '：文章編號重複'); seen.add(p.id);
   if (!r) { errors.push(where + '：沒有著作權紀錄（先在 article-rights-data.js 補作者、來源、版本、授權、可公開日期）'); continue; }
-  const open = r.license === '自編' || (r.license === '家長同意公開' && /家長 \d+\/\d+ 決定/.test(r.note || '')) || (r.license === '公有領域' && (r.publicFrom === '古籍' || r.publicFrom <= TODAY));
+  const open = r.license === '自編' || (r.license === '政府開放資料' && !!r.url) || (r.license === '家長同意公開' && /家長 \d+\/\d+ 決定/.test(r.note || '')) || (r.license === '公有領域' && (r.publicFrom === '古籍' || r.publicFrom <= TODAY));
   const hasText = !!String(p.text || '').trim();
   if (!open && hasText) errors.push(where + '：授權「' + r.license + '」' + (r.publicFrom ? '（可公開日期 ' + r.publicFrom + '）' : '') + '，不得放全文，改成私人教材');
   if (!open && !p.priv) errors.push(where + '：不可公開的文章要標 privateArticle: true，題目才會等家長匯入');
