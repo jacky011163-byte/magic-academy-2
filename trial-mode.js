@@ -2,6 +2,7 @@
 // 試做模式（家長 12/17）：網址加上 ?trial=<40 碼 commit>，就用正式網站的版面，
 // 從 jsDelivr 載入那個還沒發布的版本來試做。
 // - 練習紀錄只放在這一頁的記憶體裡：可以讀一份這台裝置原本的存檔當起點，但絕不寫回。
+// - 畫面上的「已保存」「自動儲存」字樣在試做時改成「只暫存在這個分頁」（家長 12/21：兩種提示要一致）。
 // - localStorage 換成記憶體版本，所以不會讀到自動回傳的金鑰，也不會同步任何資料。
 // - 沒有 ?trial=，或格式不對，這個檔案什麼都不做。
 (function () {
@@ -60,9 +61,32 @@
     const bar = document.createElement('div');
     bar.id = 'tzTrialBar'; bar.setAttribute('role', 'status');
     bar.style.cssText = 'position:sticky;top:0;z-index:9999;background:#7a1f2b;color:#fff;padding:8px 12px;font-size:14px;line-height:1.45;text-align:center';
-    bar.append('試做模式：還沒發布的版本（' + sha.slice(0, 7) + '），練習紀錄不會保存，也不會改到孩子的紀錄。');
+    bar.append('試做模式：還沒發布的版本（' + sha.slice(0, 7) + '）。作答只暫存在這個分頁，重新整理或關閉就清除；不會存進這台裝置、不會回傳，也不會改到孩子的正式紀錄。');
     const a = document.createElement('a'); a.href = location.pathname; a.textContent = '回到正式網站'; a.style.cssText = 'color:#fff;margin-left:8px;text-decoration:underline';
     bar.append(a);
     document.body.prepend(bar);
+    // 正式版的畫面會寫「已保存於此裝置」「進度已自動儲存」等，試做時改成實際情形，避免和上面那行互相矛盾。
+    const fixes = [
+      [/●?\s*(?:已保存於此裝置|已存於此瀏覽器|正在保存本機完整紀錄|正在準備本機存檔)/, '● 試做：只暫存在這個分頁'],
+      [/進度已自動儲存/g, '試做進度只暫存在這個分頁'],
+      [/做到一半可以離開，會記住/g, '試做：離開或重新整理就清除']
+    ];
+    const fixText = node => {
+      const t = node.nodeValue; let v = t;
+      for (const [re, to] of fixes) v = v.replace(re, to);
+      if (v !== t) node.nodeValue = v;
+    };
+    const sweep = root => {
+      if (root.nodeType === 3) return fixText(root);
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) fixText(n);
+    };
+    sweep(document.body);
+    new MutationObserver(list => {
+      for (const m of list) {
+        if (m.type === 'characterData') fixText(m.target);
+        else m.addedNodes.forEach(sweep);
+      }
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
   });
 })();

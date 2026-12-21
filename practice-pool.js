@@ -599,6 +599,10 @@ function poolMakeSnapshot(key,day) {
     ...pick(reviewKinds,detSlots,reviewBase,reviewRaw,reviewMaker,'grammar',q=>poolDetective(q)&&oldNewUnit(q)),
     ...reviewMix(),
   ];
+  // 隔天同觀念換句（家長 12/21）：昨天答錯的文法觀念，今天換一題同觀念、不同句子的題目，換掉複習位置的一般題，總題數不變。
+  if(!retest&&!selector.today.length) poolSameConceptSwap(grammar,{day,evidence,selector,
+    universe:()=>[...grammarBase,...rawGrammar.map(q=>examQuestion(q,'review')),
+      ...poolItems(pool).filter(q=>reviewKinds.includes(poolEntryKind(q))&&!poolPlacement(q)&&selector.eligible(q)).map(reviewMaker)]});
   // 到期複習 5 題（家長 12/16 選擇）：新進的練習卷錯題（family 以 t＋月日-w 開頭，例如 t1216-w30）每回最多 2 題，
   // 依觀念組別順序出；其餘 3 題照原本的到期順序出舊的複習題，舊錯題不被擠掉。練習卷錯題出完，5 題都回到原本順序。
   function reviewMix() {
@@ -1077,3 +1081,67 @@ valid=function(s) {
   try {return !Object.hasOwn(s,'practicePool')||!poolShapeError(s.practicePool);}
   catch {return false;}
 };
+
+// ---- 隔天同觀念換句（家長 12/21 同意「隔天回測同觀念換情境題」）
+// 觀念用老師卡判斷（被動、完成式、使役……）；沒有老師卡的題目用題目主題。
+// 只在當天第一回、非回測日做；最多 3 個觀念；只換「複習位置」（第 11 題以後）的一般題，
+// 不換練習卷錯題、不換本身就是錯題回測的題，所以每天總題數和錯題回測都不變。
+const POOL_SAME_CONCEPT_MAX = 3;
+function poolConceptKey(q) {
+  try { const k = typeof teacherKeyFor === 'function' ? teacherKeyFor(q, null) : null; if (k) return 'card:' + k; } catch (e) { /* 沒有老師卡 */ }
+  const t = String(q?.[8]?.topic || '').replace(/^(?:定位測驗|文法偵探)：/, '').trim();
+  return t ? 'topic:' + t : null;
+}
+function poolSameConceptSwap(grammar, ctx) {
+  try {
+    const {day, evidence, selector} = ctx;
+    const recent = evidence.filter(e => e.kind === 'grammar' && e.day < day && e.day >= poolOffset(day, -3)).map(e => e.day).sort();
+    const prev = recent.at(-1);
+    if (!prev) return 0;
+    const wrong = [];
+    for (const a of selector.history.sessions.values()) {
+      if (!a || a.zone === 1 || a.examReadingText || /placement/i.test(String(a.activityKey || ''))) continue;
+      const qs = questions(a), first = new Set();
+      for (const row of a.rows || []) {
+        if (first.has(row.q)) continue;
+        first.add(row.q);
+        const q = qs[row.q];
+        if (!q || row.correct !== false || q[5] && q[5] !== 'grammar' || poolActualDay(row, a.date) !== prev) continue;
+        wrong.push(q);
+      }
+    }
+    if (!wrong.length) return 0;
+    const wrongIds = new Set(wrong.map(q => q[4])), wrongStems = new Set(wrong.map(q => poolNormalize(q[0])));
+    const concepts = [...new Set(wrong.map(poolConceptKey).filter(Boolean))].slice(0, POOL_SAME_CONCEPT_MAX);
+    if (!concepts.length) return 0;
+    const lastSeen = new Map();
+    for (const e of evidence) if (e.id) lastSeen.set(e.id, e.day);
+    const universe = ctx.universe();
+    const recentWrongFamilies = new Set(evidence.filter(e => e.correct === false && e.day >= poolOffset(day, -7)).map(e => e.family));
+    let swapped = 0;
+    for (const c of concepts) {
+      // 今天的清單已經有同觀念的「新句子」，就不用再換。
+      if (grammar.some(g => !wrongIds.has(g[4]) && poolConceptKey(g) === c && !lastSeen.has(g[4]))) continue;
+      const ids = new Set(grammar.map(g => g[4]));
+      const cands = universe.filter(q => Array.isArray(q) && q[4] && !ids.has(q[4]) && !wrongIds.has(q[4]) &&
+          !wrongStems.has(poolNormalize(q[0])) && (!lastSeen.has(q[4]) || lastSeen.get(q[4]) < poolOffset(day, -3)) &&
+          poolConceptKey(q) === c)
+        .sort((a, b) => (lastSeen.get(a[4]) || '').localeCompare(lastSeen.get(b[4]) || ''));
+      const pick = cands.find(q => poolFallbackOk(selector, poolQuestionRef(q, 'grammar'), 2));
+      if (!pick) continue;
+      let slot = -1;
+      for (let i = grammar.length - 1; i >= 10; i--) {
+        const g = grammar[i], ref = poolQuestionRef(g, 'grammar');
+        if (g[8]?.sameConceptRetest || poolPaperMistake(ref) || recentWrongFamilies.has(ref.family) || concepts.includes(poolConceptKey(g))) continue;
+        slot = i; break;
+      }
+      if (slot < 0) break;
+      const q = pick.slice();
+      q[8] = {...(pick[8] || {}), sameConceptRetest: prev};
+      selector.add(poolQuestionRef(q, 'grammar'));
+      grammar[slot] = q;
+      swapped++;
+    }
+    return swapped;
+  } catch (e) { console.warn('隔天同觀念換句', e); return 0; }
+}

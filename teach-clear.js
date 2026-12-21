@@ -170,15 +170,15 @@ function teachRegexKey(q) {
   const stem = String(q?.[0] || ''), ans = String(q?.[2] || ''), all = [stem, ...(q?.[1] || []), ans, q?.[3], q?.[8]?.topic].join(' ');
   const has = k => Object.hasOwn(TEACHER_TALK, k) ? k : null;
   if (/\bdidn[’']t\s+_{2,}|\bdid\s+(?:not\s+)?(?:I|you|he|she|we|they|it|[A-Z][a-z]+)\s+_{2,}|didn[’']t \w+ed\b/.test(stem)) return 'did-base';
-  if (/\b(?:neither|either)\b|附和/i.test(all) || /\bso\s+_{2,}\s+(?:I|you|he|she|we|they|[A-Z][a-z]+)\b/.test(stem)) return 'agree';
+  if (/\b(?:neither|either)\b|附和/i.test(all) && !/^(?:or|nor)$/i.test(ans) && !/either\s*(?:…|\.\.\.)\s*or|neither\s*(?:…|\.\.\.)\s*nor/i.test(all) || /\bso\s+_{2,}\s+(?:I|you|he|she|we|they|[A-Z][a-z]+)\b/.test(stem)) return 'agree';
   if (/\b(?:each|one|most|some|both|all) of\b/i.test(stem) && /單數|複數|動詞/.test(all)) return 'of-agreement';
   if (/\b(?:hers|his|himself|herself|mine|yours)\b/i.test(ans) || /反身代名詞|所有格代名詞/.test(all)) return 'pronoun';
-  if (/\bhave you ever\b|過去分詞/i.test(all)) return 'present-perfect';
+  if (/\bhave you ever\b/i.test(all) || /過去分詞/.test(all) && !/被動/.test(all)) return 'present-perfect';
   if (/^(?:to|for)$/i.test(ans) && /\b(?:gave|give|sent|send|show|bought|buy|made|make|cook|lend|pass)\b/i.test(stem)) return has('giving');
   if (/^on$/i.test(ans) && /\bspen[dt]s?\b/i.test(stem) || /\b(?:spent|took)\b/i.test(ans + ' ' + stem) && /spend|spent|took|花/.test(all)) return has('spend');
   if (/\b(?:sound|sounds|look|looks|feel|felt|smell|smells|taste|tastes)\b[^.?!]{0,8}_{2,}/i.test(stem)) return has('linking');
   if (/\bone(?:s)?\b|\bit\b/i.test(ans) && /one／ones|ones|同類/.test(all)) return has('u32-one');
-  if (/\bon foot\b|\bby (?:bus|car|train|bike)\b/i.test(all)) return has('transport');
+  if (/\bon foot\b|\bby (?:bus|car|train|bike)\b/i.test([stem, ans, q?.[8]?.topic].join(' '))) return has('transport');
   if (/\b(?:fewer|less)\b/i.test(ans) || /\w+er\b|\bmore \w+/i.test(ans) && /\bthan\b|兩/.test(all)) return has('comparison');
   if (/\b(?:the )?(?:most \w+|\w+est)\b/i.test(ans) && /\bof (?:all|the)\b|最/.test(all)) return has('superlative');
   if (/(?:ly|well|late|hard|fast)$/i.test(ans) && /副詞/.test(all)) return 'adverb-how';
@@ -192,11 +192,63 @@ TEACH_EXTRA_TALK['adverb-how'] = {
   good: 'She is a careful driver. She drives carefully. / He speaks English well.',
   bad: 'He speaks English good. → 修飾動作用 well。'
 };
+TEACH_EXTRA_TALK['passive'] = {
+  talk: '先想主詞是「自己做動作」還是「被別人做」。被做的就用被動：be＋過去分詞（speak → spoken、build → built、make → made）。再看時態決定 be：現在 am／is／are，過去 was／were，未來 will be，助動詞 can be。做動作的人放在 by 後面，大家都在做的可以省略。',
+  chant: '誰被做？be＋過去分詞，時態看 be。',
+  steps: ['誰做動作、誰接受動作？主詞被做 → 被動。', '看時間：現在、過去、未來、can…，決定 be 用哪個。', '動詞變過去分詞，be＋過去分詞（不是過去式）。'],
+  good: 'Chinese is spoken by many people. / The bridge was built in 1990.',
+  bad: 'Chinese is spoke by many people. → spoke 是過去式，被動要用過去分詞 spoken。'
+};
+// 題目主題（topic／解說）寫清楚的觀念，先於「選項長相」判斷，避免 -ing／-ed 選項都配到情緒卡。
+const TEACH_EMOTION_ADJ = /\b(?:excit|interest|bor|tir|surpris|amaz|disappoint|confus|worr|frighten|scar|touch|satisf|embarrass|annoy|shock|pleas|relax|terrif)(?:ed|ing)\b/i;
+const TEACH_PASSIVE_ANS = /\b(?:am|is|are|was|were|be|been|isn[’']t|aren[’']t|wasn[’']t|weren[’']t)\s+(?:not\s+)?\w+(?:ed|en)\b|\b(?:am|is|are|was|were|be)\s+(?:not\s+)?(?:made|built|sold|found|taught|told|kept|held|done|grown|stolen|sent|bought|brought|put|cut|read|paid|caught|sung|won|lost|left|hit|thrown|drawn|shown|known|worn|torn|born)\b/i;
+function teachTopicKey(q) {
+  const stem = String(q?.[0] || ''), ans = String(q?.[2] || ''), meta = q?.[8] || {};
+  const tx = [meta.topic, q?.[3]].join(' '), tp = String(meta.topic || '');
+  const has = k => (TEACHER_TALK[k] || TEACH_EXTRA_TALK[k]) ? k : null;
+  if (/passive/.test(String(meta.skill || '')) || /被動/.test(tx)) return 'passive';
+  if (/\bby\b/i.test(stem) && TEACH_PASSIVE_ANS.test(ans) && !TEACH_EMOTION_ADJ.test(ans)) return 'passive';
+  if (/附加問句|附和/.test(tp)) return undefined;
+  if (/形容詞片語/.test(tp)) return null;
+  if (/完成式|have you ever/i.test(tp + ' ' + stem) || /過去分詞/.test(tp)) return 'present-perfect';
+  if (/使役|(?:make|have|let)＋(?:人|受詞)/i.test(tp)) return has('causative');
+  if (/交通/.test(tp) && /^(?:on|by|in|take|took)\b/i.test(ans)) return has('transport');
+  if (/感官/.test(tp)) return has('sensory');
+  if (/\bhelp\b/i.test(tp)) return has('help');
+  if (/It\s*t(?:akes|ook)/i.test(tp)) return has('u32-1129-take-time');
+  if (/spend|spent|花費|How long/i.test(tp)) return has('spend');
+  if (/How often/i.test(tp)) return null;
+  if (/\bthe other\b|\banother\b/i.test(tp + ' ' + ans)) return has('u32-1129-reference');
+  if (/動名詞|不定詞|V-ing|to V\b|forget to|dream of|mind/i.test(tp)) return /^to\s/i.test(ans) ? has('learned-infinitive') : /ing\b/i.test(ans) ? has('learned-gerund') : undefined;
+  return undefined;
+}
 const teachBeforeKeyFor = teacherKeyFor;
 teacherKeyFor = function (q, lesson) {
   const fix = teachFixFor(q);
   if (fix) return fix[1] && (TEACHER_TALK[fix[1]] || TEACH_EXTRA_TALK[fix[1]]) ? fix[1] : null;
-  return teachBeforeKeyFor(q, lesson) || teachRegexKey(q);
+  if (lesson?.key && TEACHER_TALK[lesson.key]) return lesson.key;
+  const pre = teachTopicKey(q);
+  if (pre !== undefined) return pre;
+  const base = teachBeforeKeyFor(q, lesson), stem = String(q?.[0] || ''), ans = String(q?.[2] || '');
+  if (base === 'emotion' && !(/感覺|情緒|形容事物|形容人/.test([q?.[8]?.topic, q?.[3]].join(' ')) || TEACH_EMOTION_ADJ.test(ans))) return /可數/.test(String(q?.[8]?.topic || '')) ? 'quantity' : teachRegexKey(q);
+  if (base === 'how-much-many' && !/\bhow\s+(?:much|many|_{2,})/i.test(stem + ' ' + ans)) return teachRegexKey(q);
+  return base || teachRegexKey(q);
+};
+// 現在完成式分兩種卡（GPT 016）：ever／already 問經驗用 present-perfect；since／for 說「從過去持續到現在」用 perfect-duration，不混在同一張卡。
+TEACH_EXTRA_TALK['perfect-duration'] = {
+  talk: '事情從過去開始、到現在還是這樣，用 have／has＋過去分詞。since 後面接「開始的時間點」（since first grade、since 2020）；for 後面接「一段時間」（for three years、for two weeks）。I、you、we、they 和兩個人用 have，he、she、it 和一個人用 has。',
+  chant: 'since 接起點，for 接一段；持續到現在，have／has＋過去分詞。',
+  steps: ['看到 since 或 for：事情從過去開始，現在還是這樣嗎？', '主詞是幾個人：I／you／we／they／兩個人用 have，一個人用 has。', '動詞用過去分詞（be → been、live → lived、know → known）。'],
+  good: 'Mary and I have been friends since first grade. / He has lived here for three years.',
+  bad: 'Mary and I has been friends. → 兩個人用 have。 / I have lived here since three years. → 一段時間用 for。'
+};
+const TEACH_DURATION = /\bsince\b|\bfor\s+(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|many|several|a few|a long|\d+)\b[^.?!]{0,15}?\b(?:years?|months?|weeks?|days?|hours?|minutes?|time|while)\b/i;
+const teachBeforeDuration = teacherKeyFor;
+teacherKeyFor = function (q, lesson) {
+  const key = teachBeforeDuration(q, lesson);
+  if (key !== 'present-perfect') return key;
+  const stem = String(q?.[0] || ''), ans = String(q?.[2] || '');
+  return (TEACH_DURATION.test(stem + ' ' + ans) || /^(?:since|for)$/i.test(ans.trim())) && !/\b(?:ever|already|never|yet|just)\b/i.test(stem + ' ' + ans) ? 'perfect-duration' : key;
 };
 function teachRuleCard(rule, example) {
   return '<section class="grammar-helper-memory teacher-voice"><h3>👩‍🏫 一句記法</h3>' +
