@@ -44,16 +44,16 @@ const dailyEn35ExamWords = [
   ['encourage','鼓勵','My teachers _____ us to read every day.']];
 const dailyEn35ExamSource = '週考卷 2026-12-13 螢光筆標記；例句自編';
 const dailyEn35GrammarRows = [
-  ['passive','Chinese ___ by many people in Singapore.','is spoken','speaks','is speaking','spoke','線索：中文是「被說」的語言，後面有 by many people。規則：被動＝be＋過去分詞，Chinese 是單數、現在式用 is。speaks、is speaking 是主動；spoke 少了 be。'],
+  ['passive','Chinese ___ by many people in Singapore.','is spoken','speaks','is speaking','spoke','線索：中文是「被說」的語言，後面有 by many people。規則：被動＝be＋過去分詞，Chinese 是單數、現在式用 is。speaks、is speaking 是主動；spoke 是過去式（speak-spoke-spoken），被動要用過去分詞 spoken，而且前面也少了 be。'],
   ['passive','The window ___ by Tom yesterday.','was broken','is broken','broke','was broke','線索：yesterday 是過去，窗戶是「被打破」的。規則：過去被動＝was／were＋過去分詞；break-broke-broken。is 是現在；broke 是主動；was broke 用了過去式，不是過去分詞。'],
-  ['passive','These photos ___ by my sister last week.','were taken','was taken','are taken','took','線索：These photos 是複數，last week 是過去。規則：複數的過去被動用 were＋過去分詞 taken。was 配單數；are 是現在；took 是主動。'],
+  ['passive','These photos ___ by my sister last week.','were taken','was taken','are taken','took','線索：These photos 是複數，last week 是過去。規則：複數的過去被動用 were＋過去分詞 taken。was 配單數；are 是現在；took 是過去式（take-took-taken），而且是主動。'],
   ['passive','The plants ___ by Grandpa every morning.','are watered','water','are watering','were watered','線索：植物是「被澆水」的，every morning 是習慣。規則：現在式被動＝am／is／are＋過去分詞，plants 是複數用 are。water、are watering 是主動；were 是過去。'],
   ['passive','Pork ___ by Amy’s family. They never eat it.','isn’t eaten','doesn’t eaten','isn’t eat','wasn’t eat','線索：They never eat it 是現在的習慣，豬肉是「被吃」的。規則：現在被動的否定＝am／is／are＋not＋過去分詞（eat-ate-eaten）。doesn’t 後面不接過去分詞；eat 不是過去分詞。'],
-  ['passive','Jason ___ to the party last Saturday, so he stayed home.','wasn’t invited','didn’t invited','wasn’t invite','isn’t invited','線索：last Saturday 是過去；Jason 是「被邀請」的人。規則：過去被動的否定＝was／were＋not＋過去分詞。didn’t 後面接原形；invite 少了 -d；isn’t 是現在。'],
+  ['passive','Jason ___ to the party last Saturday, so he stayed home.','wasn’t invited','didn’t invited','wasn’t invite','isn’t invited','線索：last Saturday 是過去；Jason 是「被邀請」的人。規則：過去被動的否定＝was／were＋not＋過去分詞。didn’t 後面接原形；invite 是原形，過去分詞是 invited；isn’t 是現在。'],
   ['passive','The new bridge ___ next year.','will be built','will build','will built','is built','線索：next year 是未來；橋是「被蓋」的。規則：助動詞的被動＝will／can／must／should＋be＋過去分詞。will build 是主動；will built 少了 be；is built 是現在。'],
   ['passive','Phones ___ in the test room.','can’t be used','can’t use','can’t be use','aren’t use','線索：手機是「被使用」的東西，前面有 can’t。規則：can’t＋be＋過去分詞 used。can’t use 是主動；be use、aren’t use 都沒有用過去分詞。'],
   ['passive','___ this song sung by a famous singer?','Was','Did','Does','Were','線索：sung 是過去分詞（sing-sang-sung），this song 是單數。規則：被動問句把 be 動詞移到句首：Was＋主詞＋過去分詞？Did、Does 後面要接原形；Were 配複數。'],
-  ['passive','Ben wrote this story. = This story ___ by Ben.','was written','was wrote','is written','wrote','線索：原句 wrote 是過去式。規則：主動改被動，受詞 this story 變主詞，動詞改成 was＋過去分詞 written，原本的主詞放到 by 後面。wrote 不是過去分詞；is 時態不對。'],
+  ['passive','Ben wrote this story. = This story ___ by Ben.','was written','was wrote','is written','wrote','線索：原句 wrote 是過去式。規則：主動改被動，受詞 this story 變主詞，動詞改成 was＋過去分詞 written，原本的主詞放到 by 後面。was wrote 用了過去式，過去分詞是 written（write-wrote-written）；wrote 少了 be，是主動；is written 是現在，原句是過去。'],
   ['passive','Sam fixed the bike. = The bike was fixed by ___.','him','he','his','himself','線索：by 是介系詞。規則：主動句的主詞搬到 by 後面要改成受格：he → him。his 是所有格；himself 是「他自己」。'],
   ['passive','選出正確的句子。','English is taught in our school.','English teaches in our school.','English is teach in our school.','English taught in our school.','線索：英文是「被教」的科目。規則：be＋過去分詞；做動作的是一般人，by teachers 可以省略。第二句是主動；第三句用了原形；第四句少了 be。'],
   ['passive','The accident ___ near our school last night.','happened','was happened','is happened','was happen','線索：happen 是「發生」，沒有人對它做什麼。規則：happen 不能用被動，直接用過去式 happened。其他三個都硬加了 be。'],

@@ -6,6 +6,7 @@
 
 const TAP_EXTRA_GLOSS = {
   // 一般單字
+  yoga: '瑜伽', taekwondo: '跆拳道', karate: '空手道', judo: '柔道', cello: '大提琴', flute: '長笛', calligraphy: '書法',
   turtle: '烏龜', backpack: '背包', math: '數學', relay: '接力（relay race 接力賽）', baton: '接力棒',
   "o'clock": '…點鐘', cactus: '仙人掌', mint: '薄荷', mom: '媽媽', classmate: '同學', colorful: '色彩繽紛的',
   'thank-you': '感謝的（thank-you card 感謝卡）', bookmark: '書籤', favorite: '最喜歡的', kitten: '小貓',
