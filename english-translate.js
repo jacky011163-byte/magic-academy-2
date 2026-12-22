@@ -32,8 +32,8 @@ const TR_BANK = [
     keys: [['has been', /(\bhas|'s) been\b/], ['since last Monday', /\bsince last monday\b/]], words: {生病: 'sick', 星期一: 'Monday', 上星期: 'last'}},
   {id: 't03', pat: 'since', card: 'perfect-duration', zh: '我們從今天早上就在這裡了。', en: 'We have been here since this morning.',
     keys: [['have been', /\bhave been\b/], ['since this morning', /\bsince this morning\b/]], words: {這裡: 'here', 早上: 'morning'}},
-  {id: 't04', pat: 'for', card: 'perfect-duration', zh: '他學鋼琴三年了。', en: 'He has learned the piano for three years.',
-    keys: [['has learned', /(\bhas|'s) (learned|learnt|studied|played|been learning|been studying|been playing)\b/], ['for three years', /\bfor (three|3) years\b/]], words: {學: 'learn', 鋼琴: 'piano'}},
+  {id: 't04', pat: 'for', card: 'perfect-duration', zh: '他有這台鋼琴三年了。', en: 'He has had this piano for three years.',
+    keys: [['has had', /(\bhas|'s) had\b/], ['for three years', /\bfor (three|3) years\b/]], words: {這台: 'this', 鋼琴: 'piano', 有: 'have'}},
   {id: 't05', pat: 'for', card: 'perfect-duration', zh: '我們認識彼此五年了。', en: 'We have known each other for five years.',
     keys: [['have known', /\bhave known\b/], ['for five years', /\bfor (five|5) years\b/]], words: {認識: 'know', 彼此: 'each other'}},
   {id: 't06', pat: 'for', card: 'perfect-duration', zh: '我已經等你半小時了。', en: 'I have waited for you for half an hour.',
@@ -187,9 +187,30 @@ function trRetype() {
   const text = String(document.getElementById('trRetype')?.value || '').trim().slice(0, 300);
   if (!text) return;
   const item = trItem(run.item), plain = s => trNorm(s).replace(/\bzh\b/g, '');
-  run.retype = {text, same: plain(text) === plain(item.en), time: new Date().toISOString()};
+  run.retype = {text, same: plain(text) === plain(item.en), tries: (run.retype?.tries || 0) + 1, time: new Date().toISOString()};
   save();
   render();
+}
+// 照打還不一樣：標出和正確句子不同的字，給一句提示（不直接改給她）。
+function trRetypeDiff(item, text) {
+  const words = s => (String(s).match(/[A-Za-z]+(?:'[A-Za-z]+)?|[\u3400-\u9fff\uf900-\ufaff]+/g) || []);
+  const answer = words(item.en).map(w => w.toLowerCase()), left = answer.slice();
+  const mine = words(text), marks = [];
+  for (const w of mine) {
+    const i = left.indexOf(w.toLowerCase());
+    if (i >= 0) { left.splice(i, 1); marks.push([w, false]); } else marks.push([w, true]);
+  }
+  const hints = [];
+  for (const [w, bad] of marks) {
+    if (!bad) continue;
+    const lw = w.toLowerCase();
+    const near = left.find(a => /^[a-z]/.test(lw) && lw.length >= 2 && (a.startsWith(lw) || lw.startsWith(a) || a.slice(0, 3) === lw.slice(0, 3)));
+    if (near) hints.push('看 ' + w + ' 的字尾或拼法');
+    else if (/[\u3400-\u9fff]/.test(w)) hints.push('「' + w + '」要換成英文');
+  }
+  const missing = left.filter(a => !marks.some(([w, bad]) => bad && w.toLowerCase().slice(0, 3) === a.slice(0, 3)));
+  if (missing.length && !hints.length) hints.push('還少了 ' + missing.length + ' 個字，對照上面的正確句子');
+  return {html: marks.map(([w, bad]) => bad ? '<mark>' + E(w) + '</mark>' : E(w)).join(' '), hints: [...new Set(hints)].slice(0, 3)};
 }
 function trLeave() { trFeedback = null; page('daily'); }
 
@@ -214,9 +235,18 @@ function trScreen() {
   const keyList = run.text ? '<ul class="tr-keys">' + res.keys.map(k => '<li>' + (k.ok ? '✓ ' : '✗ ') + E(k.label) + '</li>').join('') + '</ul>' : '';
   const words = help.length ? '<p>中文的字：' + help.map(([zh, en]) => E(zh) + ' → ' + E(en)).join('、') + '</p>' : '';
   const re = run.retype;
-  const retype = run.correct ? '' : re ? '<p class="tr-note">' + (re.same ? '✓ 打對了，記住這個句型！' : '你打的：' + E(re.text) + '（再對照一次上面的正確句子）') + '</p>'
-    : '<p class="tr-tip">看著正確句子打一次，幫自己記住：</p><textarea id="trRetype" rows="2" maxlength="300" lang="en" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>' +
-      '<p class="tr-actions">' + btn('打好了', 'trRetype()') + '</p>';
+  let retype = '';
+  if (!run.correct) {
+    if (re?.same) retype = '<p class="tr-note">✓ 打對了，記住這個句型！</p>';
+    else {
+      const diff = re ? trRetypeDiff(item, re.text) : null;
+      retype = (diff ? '<div class="tr-note" role="status"><p>還有地方不一樣：' + diff.html + '</p>' +
+          (diff.hints.length ? '<ul class="tr-keys">' + diff.hints.map(h => '<li>' + E(h) + '</li>').join('') + '</ul>' : '') + '</div>'
+        : '<p class="tr-tip">看著正確句子打一次，幫自己記住：</p>') +
+        '<textarea id="trRetype" rows="2" maxlength="300" lang="en" autocomplete="off" autocapitalize="off" spellcheck="false">' + E(re?.text || '') + '</textarea>' +
+        '<p class="tr-actions">' + btn(re ? '改好了' : '打好了', 'trRetype()') + '</p>';
+    }
+  }
   $('#app').innerHTML = head + mine +
     '<aside class="panel tr-answer" role="status"><p>正確句子：' + E(item.en) + '</p><p>句型重點：' + E(TR_POINT[item.pat] || '') + '</p></aside>' +
     '<div class="tr-note" role="status">' + verdict + keyList + words + '</div>' + retype +
@@ -235,7 +265,7 @@ render = function () {
   s.textContent = '.translate textarea{width:100%;box-sizing:border-box;font-size:1.15em;padding:.5em;border-radius:10px;margin:.4em 0}' +
     '.tr-mine{padding:.5em .7em;border-radius:10px;background:rgba(128,128,128,.08);line-height:1.6}' +
     '.tr-answer{line-height:1.7;margin:.5em 0}.tr-note{padding:.4em .8em;border-left:4px solid #e0a030;background:rgba(224,160,48,.08);border-radius:6px}' +
-    '.tr-keys{margin:.3em 0;padding-left:1.2em}.tr-actions{display:flex;flex-wrap:wrap;gap:.5em;margin-top:.8em}.tr-tip{opacity:.8}';
+    '.tr-keys{margin:.3em 0;padding-left:1.2em}.tr-actions{display:flex;flex-wrap:wrap;gap:.5em;margin-top:.8em}.tr-tip{opacity:.8}.tr-note mark{background:rgba(224,80,48,.25);border-radius:4px;padding:0 .15em}';
   document.head.appendChild(s);
 })();
 
@@ -273,7 +303,7 @@ parentReport = function (d = date()) {
     if (run.keys.length && run.text) lines.push('關鍵部分：' + run.keys.map(k => k.replace(/:ok$/, ' ✓').replace(/:x$/, ' ✗')).join('、'));
     lines.push('正確句子：' + item.en);
     if (run.chinese.length) lines.push('寫中文的字：' + run.chinese.join('、'));
-    if (run.retype) lines.push('照正確句子再打一次：' + (run.retype.same ? '打對' : run.retype.text));
+    if (run.retype) lines.push('照正確句子再打一次（' + (run.retype.tries || 1) + ' 次）：' + (run.retype.same ? '打對' : run.retype.text));
   }
   lines.push('網站只檢查句型關鍵部分，其他用字由家長或 Claude 再看；不算進每日完成，錯的句型下次換同句型新句子。');
   r.text += lines.join('\n');
