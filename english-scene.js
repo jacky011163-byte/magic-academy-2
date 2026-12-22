@@ -395,6 +395,13 @@ function sceneScreen() {
     box.oninput = () => { if (scn) scn.input = 'type'; };
     if (window.matchMedia?.('(hover:hover) and (pointer:fine)').matches) { box.focus({preventScroll: true}); box.setSelectionRange(box.value.length, box.value.length); }
   }
+  // 換到「美國人會這樣說」或下一句時，把該看的地方捲進畫面；其他更新不動捲軸
+  const at = scn.turn + (scn.coach ? '+' : '');
+  if (box && scn.at !== at) {
+    const first = !scn.at;
+    scn.at = at;
+    if (!first) (scn.coach ? box.form : document.querySelector('.scene-stage')).scrollIntoView?.({block: 'nearest'});
+  }
 }
 const sceneRenderBase = render;
 render = function () {
@@ -406,6 +413,7 @@ render = function () {
   const s = document.createElement('style');
   s.id = 'sceneStyle';
   s.textContent = '.scene-talk{max-width:860px;margin-inline:auto}.scene-top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.3em 1em;margin-bottom:.6em}' +
+    '.scene-answer{scroll-margin-bottom:12px}.scene-stage{scroll-margin-top:52px}' +
     '.scene-stage{position:relative;overflow:hidden;border-radius:16px;--size:600px;--down:72px;background:var(--bg) left bottom calc(-1*var(--down))/auto var(--size) no-repeat,linear-gradient(90deg,#f0cb98 30%,#7d3440 31%);display:flex;flex-direction:column}' +
     '.scene-bubble{position:relative;z-index:3;margin:14px 14px 0;padding:10px 16px;background:#fffdf6;color:#2c2340;border-radius:16px;box-shadow:0 3px 10px #0005}' +
     '.scene-bubble:after{content:"";position:absolute;right:22%;bottom:-13px;border:7px solid transparent;border-top-color:#fffdf6}' +
