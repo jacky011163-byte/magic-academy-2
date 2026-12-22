@@ -6,7 +6,7 @@
 
 const TAP_EXTRA_GLOSS = {
   // 一般單字
-  yoga: '瑜伽', taekwondo: '跆拳道', karate: '空手道', judo: '柔道', cello: '大提琴', flute: '長笛', calligraphy: '書法',
+  yoga: '瑜伽', taekwondo: '跆拳道', karate: '空手道', judo: '柔道', cello: '大提琴', flute: '長笛', calligraphy: '書法', sushi: '壽司',
   turtle: '烏龜', backpack: '背包', math: '數學', relay: '接力（relay race 接力賽）', baton: '接力棒',
   "o'clock": '…點鐘', cactus: '仙人掌', mint: '薄荷', mom: '媽媽', classmate: '同學', colorful: '色彩繽紛的',
   'thank-you': '感謝的（thank-you card 感謝卡）', bookmark: '書籤', favorite: '最喜歡的', kitten: '小貓',
@@ -37,7 +37,7 @@ const TAP_EXTRA_GLOSS = {
   biggest: '最大的（big 的最高級）', bigger: '比較大的（big 的比較級）', heaviest: '最重的（heavy 的最高級）',
   heavier: '比較重的（heavy 的比較級）', friendlier: '比較友善的（friendly 的比較級）', thinner: '比較瘦的（thin 的比較級）',
   healthier: '比較健康的（healthy 的比較級）', happier: '比較快樂的（happy 的比較級）',
-  lent: '借出（lend 的過去式）', hung: '掛（hang 的過去式）', drew: '畫（draw 的過去式）', understood: '了解（understand 的過去式）',
+  lent: '借出（lend 的過去式）', hung: '掛（hang 的過去式）', drew: '畫（draw 的過去式）', drawn: '畫（draw 的過去分詞）', understood: '了解（understand 的過去式）',
   blew: '吹（blow 的過去式）', became: '變成（become 的過去式）', led: '帶領（lead 的過去式）',
   knives: '刀子（knife 的複數）', knife: '刀子', me: '我（受格）', i: '我',
   // 縮寫字

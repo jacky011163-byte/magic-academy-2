@@ -9,6 +9,8 @@
 // 4. 第一次與修改後分開記錄、不覆蓋；中文字記下來給家長看，之後教了英文再進單字複習。
 // 先不算進每日完成，也不給金幣寶石（家長 12/21 未定，先維持原本的完成規則）。
 const SENT_DAYS = [1, 3, 5];
+// 家長 12/22：造句先收起來，改成句型翻譯（english-translate.js）。紀錄與家長分析保留。
+const SENT_HUB_ON = false;
 const SENT_BANK = [
   {id: 's01', card: 'perfect-duration', grammar: '主詞＋have/has＋過去分詞…＋since＋開始的時間', need: /\bsince\b/i, needWord: 'since', check: 'perfect',
     ask: '選一樣你現在還在學的才藝或運動，用 since 寫你從什麼時候開始學。'},
@@ -322,7 +324,7 @@ function sentCardHTML() {
 const sentBeforeEnglishHub = focusedEnglishHub;
 focusedEnglishHub = function (...args) {
   const html = sentBeforeEnglishHub(...args);
-  if (!sentToday()) return html;
+  if (!SENT_HUB_ON || !sentToday()) return html;
   let card;
   try { card = sentCardHTML(); } catch (error) { console.warn('造句卡片失敗', error); return html; }
   const start = html.indexOf('aria-label="今天的英文冒險"');
