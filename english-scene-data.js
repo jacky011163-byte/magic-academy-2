@@ -5,7 +5,12 @@
 //   mission 第幾個任務；en／zh 店員說的話；clue 線索（先給）；frame 句型；model 完整示範（後給）
 //   asks 孩子反問或打招呼：店員回答後同一句再問一次，不算對錯
 //   fixes 確定是錯的說法（re 對到才算錯），先給 clue、第二次才給示範
-//   ok 說得通的答案（tip＝更好的說法）；set 把答案記到 ctx
+//   ok 說得通的答案；set 把答案記到 ctx
+//   us 回答後的「美國人會這樣說」：由上往下比對她的句子，第一個對到的就用。
+//      natural＝她已經說得很口語，只稱讚；en／zh＝教一句更口語的和一句短說明；沒有 re 的那一條是這一題的通用說法（不假裝分析過她的句子）；none＝這種回答不教。
+//      說法來源（2026-12-22/23 查證）：VOA How to Order at an American Restaurant（Can I get／I'll have／I'll take＋please）、Speak Confident English 點咖啡（for here／to go／Just a tall）、
+//      RealLife 點餐（With whipped cream／no whipped cream）、OUP blog 與 PhraseMix（I'm good／that's it）、The English Farm 與 FluentU（so good／too … for me）、Separated by a Common Language（美式 stay home）、
+//      dictionary.com（hang out 口語）、englishteachermelanie（Yeah, I've been…／Nope…I've never been…）。文法正確只是比較正式的句子不算錯。
 //   open 開放式問題：網站看不出對錯的英文句子也收，標「網站不確定」留給家長看
 // en／zh／model／clue 可以是文字或 (ctx) => 文字。比對用的句子已先轉小寫、去標點、把 I'd 展開成 i would。
 // 圖片欄位（art）是固定的檔名位置，之後換成正式圖只要換檔案或路徑。
@@ -20,7 +25,7 @@ const SCENE_PAST = {go: 'went', play: 'played', watch: 'watched', eat: 'ate', vi
   run: 'ran', walk: 'walked', cook: 'cooked', listen: 'listened', write: 'wrote', drink: 'drank', get: 'got', dance: 'danced', practice: 'practiced', finish: 'finished',
   learn: 'learned', use: 'used', bake: 'baked', climb: 'climbed', paint: 'painted', wash: 'washed', am: 'was', is: 'was', are: 'were'};
 const SCENE_BASE = Object.keys(SCENE_PAST).filter(v => !['am', 'is', 'are'].includes(v)).join('|');
-const SCENE_PASTS = [...new Set(Object.values(SCENE_PAST))].join('|') + '|read|put|felt|thought|came|left|told|won|lost|found|slept|kept|sat|did';
+const SCENE_PASTS = [...new Set(Object.values(SCENE_PAST))].join('|') + '|read|hung|put|felt|thought|came|left|told|won|lost|found|slept|kept|sat|did';
 
 // ---- 魔法咖啡店
 const CAFE_MENU = [
@@ -65,8 +70,8 @@ const CAFE_ORDER_FIXES = [
   {id: 'article', re: /\b(?:would like|want|have|get|take) (?:star )?cookie\b/, clue: '一片餅乾，前面要先說「一」。', label: '一個東西，前面加 a'}
 ];
 const CAFE_ORDER_OK = [
-  {re: t => cafeRead(t).length && /\b(?:i want|give me)\b/.test(t), set: cafeAdd, tip: (ctx, t) => '更有禮貌：' + cafeOrderModel(ctx, t)},
-  {re: t => cafeRead(t).length && !/\b(?:would like|can i|could i|may i|i will|i want|please|let me)\b/.test(t), set: cafeAdd, tip: (ctx, t) => '說完整更有禮貌：' + cafeOrderModel(ctx, t)},
+  {re: t => cafeRead(t).length && /\b(?:i want|give me)\b/.test(t), set: cafeAdd},
+  {re: t => cafeRead(t).length && !/\b(?:would like|can i|could i|may i|i will|i want|please|let me)\b/.test(t), set: cafeAdd},
   {re: t => cafeRead(t).length > 0, set: cafeAdd}
 ];
 const CAFE_ASKS = [
@@ -77,8 +82,36 @@ const CAFE_ASKS = [
 const CAFE_OFFMENU = {re: t => !cafeRead(t).length && /\b(?:would like|can i (?:have|get)|could i (?:have|get)|may i have|i want|i will (?:have|take)|give me)\b(?: to (?:have|drink|eat|order|get|try))?(?: (?:a|an|some|the|one|two))* (?!to$|please$|a$|an$|some$)[a-z]+/.test(t),
   en: "Sorry, we don't have that today. Please look at the menu.", zh: '抱歉，今天沒有賣。請看看菜單。'};
 
+// ---- 美國人會這樣說（點餐用的共用規則）
+const scenePlease = t => /\bplease\b|\bthanks?\b/.test(t);
+const sceneNumWord = w => Object.keys(SCENE_NUM).find(k => k.length > 2 && SCENE_NUM[k] === (SCENE_NUM[w] || Number(w))) || w;
+const cafeWant = t => cafeRead(t || '').map(o => (o.count > 1 ? sceneNumWord(o.count) + ' ' + cafeItem(o.id).many :
+  !o.said && /\bcookies\b/.test(t) && o.id === 'cookie' ? 'some star cookies' : cafeItem(o.id).one)).join(' and ') || 'a hot chocolate';
+const cafeGet = (ctx, t) => (ctx.visit % 2 ? 'Can I get ' + cafeWant(t) + ', please?' : "I'll have " + cafeWant(t) + ', please.');
+const cafeGetNote = ctx => (ctx.visit % 2 ? '點餐常用 Can I get 開頭。' : '點餐也常用 I’ll have 開頭。');
+const cafeHas = re => t => cafeRead(t).length > 0 && re.test(t);
+const CAFE_ORDER_US = [
+  {re: t => cafeRead(t).length > 0 && scenePlease(t) && /\b(?:can|could) i (?:get|have)\b/.test(t), natural: true, zh: 'Can I get／have … please 很口語，美國店裡常用。'},
+  {re: t => cafeRead(t).length > 0 && scenePlease(t) && /\bi will (?:have|take)\b/.test(t), natural: true, zh: 'I’ll have／take … please 很口語，美國店裡常用。'},
+  {re: cafeHas(/\b(?:can|could) i (?:get|have)\b/), en: (ctx, t) => 'Can I get ' + cafeWant(t) + ', please?', zh: '開頭很口語。加上 please 更有禮貌。'},
+  {re: cafeHas(/\bi will (?:have|take)\b/), en: (ctx, t) => "I'll have " + cafeWant(t) + ', please.', zh: '開頭很口語。加上 please 更有禮貌。'},
+  {re: cafeHas(/\b(?:i want|give me)\b/), en: cafeGet, zh: (ctx, t) => (/\bgive me\b/.test(t) ? 'Give me' : 'I want') + ' 聽起來比較直接。' + cafeGetNote(ctx)},
+  {re: cafeHas(/\b(?:would like|would love|may i)\b/), en: cafeGet, zh: ctx => '你說得正確又有禮貌。這句更口語，' + cafeGetNote(ctx)},
+  {re: t => cafeRead(t).length > 0 && !/\bi\b/.test(t), en: cafeGet, zh: ctx => '只說品項也聽得懂。' + cafeGetNote(ctx)},
+  {re: cafeHas(/./), en: cafeGet, general: true, zh: cafeGetNote}
+];
+// 二選一的題目：短短一句加 please 最自然。
+const sceneShort = (pick, extra = []) => [
+  {re: /\b(?:not|no)\b/, none: true}, ...extra,
+  {re: t => scenePlease(t) && !/\bwould (?:like|love)\b|\bi want\b/.test(t), natural: true, zh: '短短一句加 please，很自然。'},
+  {re: /\bi want\b/, en: pick, zh: '不用說 I want。短短一句加 please，更自然也更有禮貌。'},
+  {re: /\bwould (?:like|love)\b/, en: pick, zh: '你說得很完整。平常短短一句就很自然。'},
+  {en: pick, zh: '加上 please 更有禮貌。'}
+];
+
 const SCENES = [{
-  id: 'cafe', title: '魔法咖啡店', en: 'Moon Café', icon: '☕', name: 'Luna', nameZh: '露娜', minutes: 3,
+  id: 'cafe', title: '魔法咖啡店', en: 'Moon Café', icon: '☕', name: 'Luna', nameZh: '露娜', minutes: 5,
+  coach: {en: 'We also say:', zh: '我們也會這樣說：'}, coachReact: {en: 'Good!', zh: '很好！'},
   // talk：露娜說話時；happy：答對；serve：端出熱巧克力；counter：背景圖裡櫃台佔的高度比例。
   art: {
     bg: 'assets/scenes/cafe/background.webp', counter: .297,
@@ -118,7 +151,8 @@ const SCENES = [{
       clue: '看菜單選一樣。「我想要」用 I’d like 開頭。', frame: 'I’d like a ______, please.', model: cafeOrderModel,
       words: {熱巧克力: 'hot chocolate', 巧克力: 'chocolate', 月光茶: 'moon tea', 茶: 'tea', 星星餅乾: 'star cookie', 餅乾: 'cookie', 我想要: 'I’d like', 我要: 'I’d like', 請: 'please', 謝謝: 'thank you'},
       asks: [...CAFE_ASKS, {re: /^(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: luna| there)?$/, en: 'Hello! Nice to see you.', zh: '你好！很高興見到你。'}],
-      fixes: CAFE_ORDER_FIXES, off: CAFE_OFFMENU, ok: CAFE_ORDER_OK
+      fixes: CAFE_ORDER_FIXES, off: CAFE_OFFMENU, ok: CAFE_ORDER_OK,
+      us: CAFE_ORDER_US
     },
     temp: {
       mission: 0, en: 'Great! Hot or iced?', zh: '好的！要熱的還是冰的？',
@@ -129,7 +163,8 @@ const SCENES = [{
         {id: 'would-like', re: /\bi like (?:hot|iced|cold)\b/, clue: SCENE_FIX_WOULD.clue, label: SCENE_FIX_WOULD.label},
         {id: 'iced', typed: true, re: /(?<!with |no |some |more )\bice\b(?! cream)/, clue: '「冰的」是形容詞，ice 的字尾還要加一個字母。', label: '冰的＝iced'}
       ],
-      ok: [{re: /\bcold\b/, tip: '店裡常說：Iced, please.'}, {re: /\b(?:hot|warm|iced|ice)\b/}]
+      ok: [{re: /\bcold\b/}, {re: /\b(?:hot|warm|iced|ice)\b/}],
+      us: sceneShort((ctx, t) => (/\b(?:iced?|cold)\b/.test(t) ? 'Iced, please.' : 'Hot, please.'), [{re: /\bcold\b/, en: 'Iced, please.', zh: '店裡的冰飲常說 iced。'}])
     },
     size: {
       mission: 0, en: 'Great! Small or large?', zh: '好的！要小杯還是大杯？',
@@ -139,7 +174,8 @@ const SCENES = [{
         {id: 'no-is', re: /^(?:yes |no |um )?is (?:small|large|big)\b/, clue: '直接說選哪一個就好，前面不用 is。', label: '直接回答選項，不用 is'},
         {id: 'would-like', re: /\bi like (?:a |the )?(?:small|large|big)\b/, clue: SCENE_FIX_WOULD.clue, label: SCENE_FIX_WOULD.label}
       ],
-      ok: [{re: /\bbig\b/, tip: '店裡常說：Large, please.'}, {re: /\b(?:small|large|medium)\b/}]
+      ok: [{re: /\bbig\b/}, {re: /\b(?:small|large|medium)\b/}],
+      us: sceneShort((ctx, t) => (/\b(?:large|big)\b/.test(t) ? 'A large, please.' : /\bmedium\b/.test(t) ? 'A medium, please.' : 'A small, please.'), [{re: /\bbig\b/, en: 'A large, please.', zh: '店裡的大杯常說 large。'}])
     },
     cream: {
       mission: 0, en: 'Great! With or without cream?', zh: '好的！要不要加鮮奶油？',
@@ -147,7 +183,13 @@ const SCENES = [{
       words: {要: 'with cream', 不要: 'without cream', 鮮奶油: 'cream', 奶油: 'cream', 請: 'please'},
       asks: [{re: /^(?:yes|yeah|yes please|ok|okay)$/, en: 'With cream? Please say it.', zh: '要加嗎？請說出來。'}],
       fixes: [{id: 'no-is', re: /^is with/, clue: '直接從 with 開始說，前面不用 is。', label: '直接回答選項，不用 is'}],
-      ok: [{re: /\b(?:with|without)\b/}, {re: /\bno (?:cream|thank)/, tip: '也可以說：Without cream, please.'}, {re: /\bcream\b/, tip: '說完整：With cream, please.'}]
+      ok: [{re: /\b(?:with|without)\b/}, {re: /\bno (?:cream|thank)/}, {re: /\bcream\b/}],
+      us: [
+        {re: /\bno thank/, natural: true, zh: '說 No, thanks 就很自然。'},
+        {re: t => /\bwhipped\b/.test(t) && scenePlease(t), natural: true, zh: 'whipped cream 就是店裡的說法。'},
+        {re: /\b(?:without|no|not)\b/, en: 'No whipped cream, please.', zh: '飲料上的鮮奶油叫 whipped cream。'},
+        {en: 'With whipped cream, please.', zh: '飲料上的鮮奶油叫 whipped cream。'}
+      ]
     },
     count: {
       mission: 0, en: 'Sure! How many would you like?', zh: '沒問題！你想要幾片？',
@@ -159,7 +201,12 @@ const SCENES = [{
       ok: [{re: new RegExp('\\b(?:a|' + SCENE_NUM_RE + ')\\b'), set: (ctx, t) => {
         const w = t.match(new RegExp('\\b(' + SCENE_NUM_RE + ')\\b'))?.[1] || 'a', o = cafeMain(ctx);
         o.count = Math.max(1, Math.min(SCENE_NUM[w] || Number(w) || 1, 20));
-      }}]
+      }}],
+      us: [
+        {re: t => scenePlease(t) && !/\bwould (?:like|love)\b|\bi want\b/.test(t), natural: true, zh: '短短一句加 please，很自然。'},
+        {re: /\bwould (?:like|love)\b|\bi want\b/, en: (ctx, t) => "I'll take " + sceneNumWord(cafeMain(ctx).count) + ', please.', zh: '前面說過餅乾了，可以直接說 I’ll take＋數字。'},
+        {en: (ctx, t) => (cafeMain(ctx).count === 1 ? 'Just one, please.' : "I'll take " + sceneNumWord(cafeMain(ctx).count) + ', please.'), zh: '加上 please 更有禮貌。'}
+      ]
     },
     flavor: {
       mission: 0, en: 'Great! Chocolate or strawberry?', zh: '好的！要巧克力還是草莓口味？',
@@ -167,7 +214,8 @@ const SCENES = [{
       words: {巧克力: 'chocolate', 草莓: 'strawberry', 請: 'please'},
       fixes: [{id: 'no-is', re: /^is (?:chocolate|strawberry)/, clue: '直接說選哪一個就好，前面不用 is。', label: '直接回答選項，不用 is'},
         {id: 'would-like', re: /\bi like (?:chocolate|strawberry)\b/, clue: SCENE_FIX_WOULD.clue, label: SCENE_FIX_WOULD.label}],
-      ok: [{re: /\b(?:chocolate|strawberry|strawberries)\b/}]
+      ok: [{re: /\b(?:chocolate|strawberry|strawberries)\b/}],
+      us: sceneShort((ctx, t) => (/\bstrawberr/.test(t) ? 'Strawberry, please.' : 'Chocolate, please.'))
     },
     else: {
       mission: 1, en: 'Got it! Anything else?', zh: '好的！還要別的嗎？',
@@ -179,7 +227,14 @@ const SCENES = [{
       off: CAFE_OFFMENU,
       ok: [...CAFE_ORDER_OK,
         {re: /^(?:no|nope)\b.*\b(?:thanks?|all|it|fine|good)\b|\b(?:that is (?:all|it)|nothing else|i am (?:good|fine|ok|okay))\b/},
-        {re: /^(?:no|nope|nothing)\b/, tip: '更有禮貌：No, thank you.'}]
+        {re: /^(?:no|nope|nothing)\b/}],
+      us: [...CAFE_ORDER_US,
+        {re: t => /\b(?:that is (?:it|all)|i am (?:good|fine|ok|okay))\b/.test(t) && /\bthank/.test(t), natural: true, zh: '這樣說很口語，美國人也這樣說。'},
+        {re: /\bthat is (?:it|all)\b/, en: "That's it, thanks.", zh: '很口語。加上 thanks 更有禮貌。'},
+        {re: /\bi am (?:good|fine|ok|okay)\b/, en: "I'm good, thanks.", zh: '很口語。加上 thanks 更有禮貌。'},
+        {re: /\bthank/, en: ctx => (ctx.visit % 2 ? "I'm good, thanks." : "That's it, thanks."), zh: ctx => '你說得很有禮貌。' + (ctx.visit % 2 ? '這句更口語，在這裡是「不用了」。' : '這句更口語，意思是「這樣就好」。')},
+        {en: ctx => (ctx.visit % 2 ? "I'm good, thanks." : "That's it, thanks."), zh: ctx => '只說 No 有點直接。' + (ctx.visit % 2 ? '這句在這裡是「不用了，謝謝」。' : '這句是「這樣就好，謝謝」。')}
+      ]
     },
     here: {
       mission: 1, en: ctx => "That's " + cafeTotal(ctx) + ' dollars. For here or to go?', zh: ctx => '總共 ' + cafeTotal(ctx) + ' 元。這裡吃還是帶走？',
@@ -191,7 +246,15 @@ const SCENES = [{
         {id: 'want-to', re: /\bwant (?:eat|drink|go|stay|take)\b/, clue: 'want 和動詞中間少了一個字。', label: 'want to＋原形動詞'},
         {id: 'no-is', re: /^is (?:for here|to go)/, clue: '直接回答就好，前面不用 is。', label: '直接回答選項，不用 is'}
       ],
-      ok: [{re: /\bfor here\b|\bto go\b(?! (?:to|home)\b)|\btake ?(?:away|out)\b/}, {re: /\b(?:eat|drink|stay|have it|sit)(?: \w+)? here\b/}, {re: /\bhere\b/, tip: '說完整：For here, please.'}, {re: /\b(?:go|take \w+) home\b/, tip: '店裡常說：To go, please.'}]
+      ok: [{re: /\bfor here\b|\bto go\b(?! (?:to|home)\b)|\btake ?(?:away|out)\b/}, {re: /\b(?:eat|drink|stay|have it|sit)(?: \w+)? here\b/}, {re: /\bhere\b/}, {re: /\b(?:go|take \w+) home\b/}],
+      us: [
+        {re: /\btake ?away\b/, en: 'To go, please.', zh: '帶走，美國說 to go；take away 是英國說法。'},
+        {re: t => /\bfor here\b|\bto go\b/.test(t) && scenePlease(t), natural: true, zh: '這就是美國店裡的說法。'},
+        {re: /\bto go\b/, en: 'To go, please.', zh: '加上 please 更有禮貌。'},
+        {re: /\bfor here\b/, en: 'For here, please.', zh: '加上 please 更有禮貌。'},
+        {re: /\bhome\b|\btake ?out\b/, en: 'To go, please.', zh: '帶走，短短說 to go 就好。'},
+        {re: /\bhere\b/, en: 'For here, please.', zh: '這裡吃，短短說 for here 就好。'}
+      ]
     },
     taste: {
       mission: 2, serve: true,
@@ -212,7 +275,18 @@ const SCENES = [{
         {re: new RegExp('\\b(?:not (?:very |so )?(?:good|nice|great|sweet)|do(?:es)? not (?:like|taste)|too \\w+|' + SCENE_BAD + ')\\b'), say: {en: "Oh, I'm sorry! I'll make it better next time.", zh: '哎呀，抱歉！下次我會做得更好。'}},
         {re: new RegExp('\\btastes? (?:\\w+ )?(?:' + SCENE_GOOD + '|like)\\b'), say: {en: "Thank you! I'm so happy.", zh: '謝謝！我好開心。'}},
         {re: new RegExp('\\b(?:is|are|was|smells?|looks?) (?:\\w+ )?(?:\\w+ )?(?:' + SCENE_GOOD + ')\\b|\\b(?:like|love|enjoy) (?:it|them|this|the)\\b'), say: {en: "Thank you! I'm so happy.", zh: '謝謝！我好開心。'}},
-        {re: new RegExp('\\b(?:' + SCENE_GOOD + ')\\b'), say: {en: "Thank you! I'm so happy.", zh: '謝謝！我好開心。'}, tip: ctx => '說完整：' + (cafeMany(ctx) ? 'They taste good.' : 'It tastes good.')}
+        {re: new RegExp('\\b(?:' + SCENE_GOOD + ')\\b'), say: {en: "Thank you! I'm so happy.", zh: '謝謝！我好開心。'}}
+      ],
+      us: [
+        {re: /\bnot too\b/, none: true},
+        {re: /\ba little too \w+ for me\b/, natural: true, zh: '這樣說很客氣，美國人也這樣說。'},
+        {re: /\btoo (?:sweet|hot|cold|bitter|sour|salty)\b/, en: (ctx, t) => (cafeMany(ctx) ? "They're" : "It's") + ' a little too ' + t.match(/\btoo (sweet|hot|cold|bitter|sour|salty)\b/)[1] + ' for me.', zh: '加上 a little 和 for me，聽起來比較客氣。'},
+        {re: new RegExp('\\b(?:not|too|' + SCENE_BAD + ')\\b'), en: ctx => (cafeMany(ctx) ? "They're" : "It's") + ' a little too sweet for me.', general: true, zh: '不合口味可以這樣說，sweet 可以換成別的味道。'},
+        {re: new RegExp('\\b(?:so|really|super) (?:' + SCENE_GOOD + ')\\b|\\blove (?:it|them|this)\\b'), natural: true, zh: '這樣說很口語，美國人也這樣說。'},
+        {re: /\bdelicious\b/, en: ctx => (cafeMany(ctx) ? "They're so good!" : "It's so good!"), zh: 'delicious 沒有錯。平常聊天更常說 so good。'},
+        {re: /\btastes?\b/, en: ctx => (cafeMany(ctx) ? "They're so good!" : "It's so good!"), zh: '你說得很完整。這句更口語，so 是「好…喔」。'},
+        {re: t => !/\b(?:is|are|was|like|enjoy)\b/.test(t), en: ctx => (cafeMany(ctx) ? "They're so good!" : "It's so good!"), zh: '說成一句更自然，so 是「好…喔」。'},
+        {en: ctx => (cafeMany(ctx) ? "They're so good!" : "It's so good!"), general: true, zh: 'so 是「好…喔」，聽起來更開心。'}
       ]
     },
     been: {
@@ -224,8 +298,14 @@ const SCENES = [{
         {id: 'have-been', re: /\bi (?:never|not) (?:been|go|be)\b|\bi (?:have|has) (?:not |never )?(?:go|went|be)\b|\bi has\b|\bi did not (?:go|been)\b/, clue: '「去過」是 have ＋ been。', label: '去過＝have been to'}
       ],
       ok: [
-        {re: /^(?:yes|yeah|yep|sure)\b|\bi have been\b|\bi have$|\bi went\b|\b(?:once|twice|many times)\b/, say: {en: 'Wow! You know a lot about magic.', zh: '哇！你很懂魔法呢。'}, tip: (ctx, t) => (/\bhave\b/.test(t) ? '' : '說完整：Yes, I have.')},
-        {re: /^(?:no|nope|never|not yet)\b|\bhave (?:not|never)\b|\bfirst time\b/, say: {en: "Then I'm happy to be your first one!", zh: '那我很開心是你的第一間！'}, tip: (ctx, t) => (/\b(?:have|first)\b/.test(t) ? '' : '說完整：No, I haven’t.')}
+        {re: /^(?:yes|yeah|yep|sure)\b|\bi have been\b|\bi have$|\bi went\b|\b(?:once|twice|many times)\b/, say: {en: 'Wow! You know a lot about magic.', zh: '哇！你很懂魔法呢。'}},
+        {re: /^(?:no|nope|never|not yet)\b|\bhave (?:not|never)\b|\bfirst time\b/, say: {en: "Then I'm happy to be your first one!", zh: '那我很開心是你的第一間！'}}
+      ],
+      us: [
+        {re: /\bnever been\b|\bfirst time\b/, natural: true, zh: '這樣說很自然，美國人也這樣說。'},
+        {re: /^(?:yeah|yep)\b.*\bbeen\b/, natural: true, zh: '這樣說很自然，美國人也這樣說。'},
+        {re: /^(?:yes|yeah|yep|sure)\b(?!.*\b(?:not|never)\b)|\bi have (?:been|$)|\bi went\b|\b(?:once|twice|many times)\b/, en: "Yeah, I've been to one before.", zh: 'Yeah 是 Yes 的口語，聊天可以用。'},
+        {en: "Nope, I've never been to one.", zh: 'Nope 是 No 的口語，聊天可以用。'}
       ]
     },
     weekend: {
@@ -245,8 +325,17 @@ const SCENES = [{
           label: '過去的事用過去式', full: (ctx, m) => m[1] + ' 的過去式是 ' + SCENE_PAST[m[1]] + '。'}
       ],
       ok: [{re: new RegExp('\\b(?:i|we|my \\w+)\\b.*\\b(?:' + SCENE_PASTS + '|\\w{2,}ed)\\b|\\bdid not \\w+'), say: {en: 'That sounds fun!', zh: '聽起來很好玩！'}},
-        {re: new RegExp('^(?:' + SCENE_PASTS + '|\\w{2,}ed)\\b'), say: {en: 'That sounds fun!', zh: '聽起來很好玩！'}, tip: '說完整：前面加上 I。'},
-        {re: /^nothing\b/, say: {en: 'A quiet weekend is nice, too.', zh: '安靜的週末也很棒。'}, tip: '說完整：I didn’t do anything.'}]
+        {re: new RegExp('^(?:' + SCENE_PASTS + '|\\w{2,}ed)\\b'), say: {en: 'That sounds fun!', zh: '聽起來很好玩！'}},
+        {re: /^nothing\b/, say: {en: 'A quiet weekend is nice, too.', zh: '安靜的週末也很棒。'}}],
+      us: [
+        {re: /\bhung out\b|\bstayed home\b|\bit was (?:so |really |very |super )?(?:fun|great|awesome|good|nice)\b/, natural: true, zh: '這樣說很自然，美國人也這樣說。'},
+        {re: /\b(?:stayed|was|were) at home\b/, en: 'I just stayed home.', zh: '美國人常省略 at。just 是「就只是」。'},
+        {re: /^nothing\b|\bdid not do (?:anything|much)\b/, en: 'Not much. I just stayed home.', zh: '沒做什麼特別的，可以這樣說。'},
+        {re: t => /\bwith (?:my |a |some )?friends?\b/.test(t) && !/\bnot\b/.test(t), en: 'I hung out with my friends.', zh: 'hang out 是「一起玩」，過去式是 hung out。'},
+        {re: new RegExp('\\b(?:not|sick|ill|hospital|doctor|funeral|died|sad|tired|busy|tests?|exams?|homework|studied|cleaned|lost|cried|hurt|' + SCENE_BAD + ')\\b'), en: 'How about you?', general: true, zh: '說完可以反問對方，聊天就能接下去。'},
+        {re: /\b(?:went|played|watched|visited|swam|rode|ate|saw|baked|made|danced|sang|climbed|painted|drew)\b/, en: 'It was really fun!', general: true, zh: '說完做了什麼，再加一句感想，更像聊天。'},
+        {en: 'How about you?', general: true, zh: '說完可以反問對方，聊天就能接下去。'}
+      ]
     },
     after: {
       mission: 2, open: true, en: 'What do you like to do after school?', zh: '你放學後喜歡做什麼？',
@@ -260,7 +349,12 @@ const SCENES = [{
         {id: 'need-like', re: /\bi (?:playing|reading|watching|going|drawing|singing|swimming|listening|eating|sleeping|studying)\b/, clue: 'I 後面少了動詞，加上 like。', label: '句子要有動詞'}
       ],
       ok: [{re: /\bi (?:really |also |usually |often |always |sometimes )*(?:like|love|enjoy|want|go|play|read|watch|eat|draw|sing|swim|ride|listen|write|cook|run|sleep|study|take|do|make|have|practice|talk|exercise|walk|stay)\b/, say: {en: 'Me, too! That sounds fun.', zh: '我也是！聽起來很好玩。'}},
-        {re: /^(?:to )?(?:play|read|watch|draw|sing|swim|ride|listen|sleep|study|cook|run|danc|writ|eat|go)\w*\b/, say: {en: 'Me, too! That sounds fun.', zh: '我也是！聽起來很好玩。'}, tip: '說完整：前面加上 I like。'}]
+        {re: /^(?:to )?(?:play|read|watch|draw|sing|swim|ride|listen|sleep|study|cook|run|danc|writ|eat|go)\w*\b/, say: {en: 'Me, too! That sounds fun.', zh: '我也是！聽起來很好玩。'}}],
+      us: [
+        {re: /\bhang(?:ing)? out\b/, natural: true, zh: 'hang out 很口語，美國人也這樣說。'},
+        {re: t => /\bfriends?\b/.test(t) && !/\bnot\b/.test(t), en: 'I like to hang out with my friends.', zh: 'hang out 是「一起玩」，美國人聊天常用。'},
+        {en: 'How about you?', general: true, zh: '說完可以反問對方，聊天就能接下去。'}
+      ]
     },
     howlong: {
       mission: 2, en: 'Your English is good! How long have you studied English?', zh: '你的英文很好！你學英文多久了？',
@@ -274,12 +368,20 @@ const SCENES = [{
       ],
       ok: [{re: /\b(?:studied|learned|been (?:studying|learning))\b.*\b(?:for|since)\b/, say: {en: "That's great! Keep going.", zh: '太棒了！繼續加油。'}},
         {re: /\b(?:for|since)\b.+/, say: {en: "That's great! Keep going.", zh: '太棒了！繼續加油。'}},
-        {re: new RegExp('\\b(?:a|many|' + SCENE_NUM_RE + ') (?:years?|months?)\\b|\\ba long time\\b'), say: {en: "That's great! Keep going.", zh: '太棒了！繼續加油。'}, tip: '前面加 for：For five years.'}]
+        {re: new RegExp('\\b(?:a|many|' + SCENE_NUM_RE + ') (?:years?|months?)\\b|\\ba long time\\b'), say: {en: "That's great! Keep going.", zh: '太棒了！繼續加油。'}}],
+      us: [
+        {re: /\babout\b|\ba long time\b|\bsince\b/, natural: true, zh: '這樣說很自然，美國人也這樣說。'},
+        {re: new RegExp('\\b(?:a|' + SCENE_NUM_RE + ') (?:year|month)s?\\b'), en: (ctx, t) => {
+          const m = t.match(new RegExp('\\b(a|' + SCENE_NUM_RE + ') (year|month)s?\\b')), one = (SCENE_NUM[m[1]] || Number(m[1])) === 1;
+          return 'For about ' + (one ? 'a ' + m[2] : sceneNumWord(m[1]) + ' ' + m[2] + 's') + '.';
+        }, zh: (ctx, t) => (/\b(?:studied|learned|studying|learning)\b/.test(t) ? '你說得很完整。平常短短說就好，about 是「大約」。' : '加上 about（大約），更像平常說話。')},
+        {en: 'For about five years.', general: true, zh: '說多久，常用 For about … 。'}
+      ]
     }
   }
 }];
 // 點字查中文：情境裡意思不同，或原本字庫查不到的字。
-const SCENE_GLOSS = {good: '好的', look: '看', watched: '看（watch 的過去式）', played: '玩（play 的過去式）', went: '去（go 的過去式）', ate: '吃（eat 的過去式）', slept: '睡（sleep 的過去式）', stayed: '待在（stay 的過去式）', lot: '很多；a lot＝很多', about: '關於', sorry: '抱歉的', first: '第一個', before: '以前', keep: '繼續；Keep going＝繼續加油', going: '去；Keep going＝繼續加油', sounds: '聽起來', try: '試試', again: '再一次', almost: '差一點', quiet: '安靜的', today: '今天', movie: '電影', star: '星星', moon: '月亮', tea: '茶', read: '讀、看（書）', know: '知道', happy: '開心的', better: '更好的', magic: '魔法', chocolate: '巧克力', home: '家', family: '家人', park: '公園', homework: '功課', weekend: '週末', telling: '告訴（tell）', idea: '主意',
+const SCENE_GLOSS = {get: '拿到；Can I get…＝我可以點…嗎', also: '也', nope: '不（No 的口語）', yeah: '是啊（Yes 的口語）', "i've": '我有（I have）', never: '從來沒有', hang: 'hang out＝一起玩', hung: 'hang 的過去式；hung out＝一起玩', out: '出去；hang out＝一起玩', just: '就只是', fun: '好玩的', really: '真的、非常', little: '小的；a little＝有一點', whipped: '打發的；whipped cream＝鮮奶油', take: '拿、要；I’ll take＝我要', "they're": '它們是（they are）', friends: '朋友', medium: '中杯', much: '很多；Not much＝沒做什麼', thanks: '謝謝', good: '好的', look: '看', watched: '看（watch 的過去式）', played: '玩（play 的過去式）', went: '去（go 的過去式）', ate: '吃（eat 的過去式）', slept: '睡（sleep 的過去式）', stayed: '待在（stay 的過去式）', lot: '很多；a lot＝很多', about: '關於', sorry: '抱歉的', first: '第一個', before: '以前', keep: '繼續；Keep going＝繼續加油', going: '去；Keep going＝繼續加油', sounds: '聽起來', try: '試試', again: '再一次', almost: '差一點', quiet: '安靜的', today: '今天', movie: '電影', star: '星星', moon: '月亮', tea: '茶', read: '讀、看（書）', know: '知道', happy: '開心的', better: '更好的', magic: '魔法', chocolate: '巧克力', home: '家', family: '家人', park: '公園', homework: '功課', weekend: '週末', telling: '告訴（tell）', idea: '主意',
   café: '咖啡店', cafe: '咖啡店', luna: '露娜（人名）', iced: '冰的', "i'd": '我想要（I would）', without: '沒有、不加', cream: '鮮奶油', "haven't": '還沒有（have not）',
   "that's": '那是（that is）', "you're": '你是（you are）；You’re welcome 不客氣', "i'm": '我是、我很（I am）', "i'll": '我會（I will）', "don't": '不（do not）', "didn't": '沒有（did not）', "it's": '它是（it is）',
   hot: '熱的', like: '喜歡；would like＝想要', for: '為了；for here＝內用、for＋一段時間', here: '這裡', go: '去；to go＝帶走', got: '拿到；Got it＝知道了', else: '其他的、另外的', anything: '任何東西',

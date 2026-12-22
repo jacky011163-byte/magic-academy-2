@@ -73,7 +73,7 @@ function sceneJudge(scene, turn, text, ctx, input) {
     if (m) return {...base, kind: 'fix', fix: f, clue: sceneVal(f.clue, ctx, m), full: sceneVal(f.full, ctx, m)};
   }
   if (turn.off && turn.off.re(t)) return {...base, kind: 'ask', say: turn.off};
-  for (const o of turn.ok || []) if (sceneHit(o.re, t)) return {...base, kind: 'ok', ok: o, tip: sceneVal(o.tip, ctx, t)};
+  for (const o of turn.ok || []) if (sceneHit(o.re, t)) return {...base, kind: 'ok', ok: o};
   const words = t.split(' ');
   if (turn.open && words.length >= 3 && words.filter(sceneKnown).length / words.length >= .7) return {...base, kind: 'open'};
   return {...base, kind: 'unclear'};
@@ -93,7 +93,7 @@ function sceneStart(id) {
 function sceneTurn() { return scn.scene.turns[scn.turn]; }
 function sceneAsk(id, react) {
   const turn = scn.scene.turns[id];
-  Object.assign(scn, {turn: id, tries: 0, attempts: [], fix: null, help: [], model: '', clue: '', zh: false, draft: '', input: 'type', mission: turn.mission, retry: scn.pending.includes(id)});
+  Object.assign(scn, {turn: id, tries: 0, attempts: [], fix: null, help: [], model: '', clue: '', coach: null, zh: false, draft: '', input: 'type', mission: turn.mission, retry: scn.pending.includes(id)});
   scn.hold = '';
   if (turn.serve) {
     scn.served = scn.scene.served(scn.ctx);
@@ -111,6 +111,7 @@ function sceneAgainLine(say) {
 function sceneModel(text) { return sceneVal(sceneTurn().model, scn.ctx, text || ''); }
 function sceneSend() {
   if (!scn || scn.end) return;
+  if (scn.coach) { sceneCoachSend(); return; }
   sceneMicStop();
   const text = String(document.getElementById('sceneInput')?.value || '').trim().slice(0, 200);
   const turn = sceneTurn(), res = sceneJudge(scn.scene, turn, text, scn.ctx, scn.input);
@@ -132,8 +133,8 @@ function sceneSend() {
   if (res.kind === 'ok' || res.kind === 'open') {
     res.ok?.set?.(scn.ctx, res.t);
     const react = res.kind === 'open' ? {en: 'Oh, I see! Thank you for telling me.', zh: '喔，原來如此！謝謝你告訴我。'} : res.ok.say;
-    const good = [res.kind === 'open' ? '這句網站不確定對不對，會留給大人看。' : '', spell, res.tip].filter(Boolean);
-    sceneDone(res.kind === 'open' ? 'open' : scn.model ? 'model' : scn.fix ? 'fixed' : 'ok', react, good.join('　'));
+    const good = [res.kind === 'open' ? '這句網站不確定對不對，會留給大人看。' : '', spell].filter(Boolean);
+    sceneDone(res.kind === 'open' ? 'open' : scn.model ? 'model' : scn.fix ? 'fixed' : 'ok', react, good.join('　'), {t: res.t, open: res.kind === 'open'});
     return;
   }
   // 要改或沒聽懂：第一次只給線索，第二次才給示範。
@@ -149,16 +150,64 @@ function sceneSend() {
   sceneScreen();
   sceneSay();
 }
-function sceneDone(result, react, good) {
+// ---- 美國人會這樣說（家長 12/22：「在小孩回答後，針對美國口語化的回答給予建議」）
+// 只比對事先寫好的說法：對到就針對她的句子教一句；沒對到（或網站不確定）就給這一題的通用說法，不假裝分析過。
+function sceneUs(turn, t, open) {
+  const list = turn.us || [], u = open ? list.find(x => x.general) : list.find(x => !x.re || sceneHit(x.re, t));
+  if (!u || u.none) return null;
+  return {natural: !!u.natural, general: !!(u.general || open), en: u.natural ? '' : sceneVal(u.en, scn.ctx, t), zh: sceneVal(u.zh, scn.ctx, t)};
+}
+function sceneCoachWords(text) { return sceneNorm(text).split(' ').filter(Boolean).map(w => (Object.hasOwn(SCENE_NUM, w) && w.length > 2 ? String(SCENE_NUM[w]) : w)); }
+// 跟著說一次：只比對文字（聽寫或打字）少了哪些字，不評發音，也不算對錯。
+function sceneCoachSend() {
+  sceneMicStop();
+  const text = String(document.getElementById('sceneInput')?.value || '').trim().slice(0, 200), c = scn.coach;
+  const got = sceneCoachWords(text);
+  if (!got.length) { c.note = '跟著說或打一次，或按「下一句」。'; sceneScreen(); return; }
+  const miss = [];
+  for (const w of sceneCoachWords(c.en)) { const at = got.indexOf(w); if (at < 0) miss.push(w); else got.splice(at, 1); }
+  const by = scn.input === 'voice' ? 'voice' : 'type';
+  if (!miss.length) { c.log.repeat = by; sceneCoachNext('跟上了！'); return; }
+  c.log.repeat = c.log.repeat || 'try';
+  scn.draft = '';
+  scn.input = 'type';
+  c.note = (by === 'voice' ? '網站沒聽到：' : '還少了：') + miss.join('、') + '。再一次，或按「下一句」。';
+  sceneScreen();
+  sceneVoice([c.en]);
+}
+function sceneCoachNext(good) {
+  if (!scn?.coach) return;
+  sceneMicStop();
+  const {en, next} = scn.coach;
+  scn.coach = null;
+  scn.said = good ? en : '';
+  scn.good = good || '';
+  sceneGo(next, null);
+}
+function sceneDone(result, react, good, heard) {
   const st = sceneStore(), id = scn.turn;
-  scn.run.turns.push({id, result, tries: scn.tries, said: scn.attempts.slice(-5), fix: scn.fix?.label || '', help: scn.help.slice(), input: scn.input});
+  const us = heard ? sceneUs(sceneTurn(), heard.t, heard.open) : null, log = {id, result, tries: scn.tries, said: scn.attempts.slice(-5), fix: scn.fix?.label || '', help: scn.help.slice(), input: scn.input};
+  if (us) log.us = us.natural ? {natural: true} : {en: us.en, repeat: ''};
+  scn.run.turns.push(log);
   if (!st.runs.includes(scn.run)) { st.runs.push(scn.run); if (st.runs.length > 200) st.runs.splice(0, st.runs.length - 200); }
   // 沒有自己答對的句子，下一次先出；自己答對就拿掉。
   if (result === 'ok' && !scn.help.length) delete st.review[id];
   else if (result === 'fixed' || result === 'model' || (result === 'ok' && scn.help.includes('hint'))) st.review[id] = {day: scn.run.day, fix: scn.fix?.label || ''};
-  scn.good = good || '';
+  scn.good = [good, us?.natural ? us.zh : ''].filter(Boolean).join('　');
   scn.face = 'happy';
   const next = scn.scene.next(id, scn.ctx, scn.pending);
+  if (us && !us.natural) {
+    const say = react || scn.scene.coachReact, lead = scn.scene.coach;
+    Object.assign(scn, {coach: {...us, next, log: log.us, note: ''}, draft: '', input: 'type', clue: '', model: '', zh: false, line: {en: say.en + ' ' + lead.en, zh: say.zh + lead.zh}});
+    save();
+    sceneScreen();
+    sceneSay();
+    return;
+  }
+  sceneGo(next, react);
+}
+function sceneGo(next, react) {
+  scn.face = 'happy';
   if (next) sceneAsk(next, react);
   else {
     const end = scn.scene.end;
@@ -179,7 +228,7 @@ function sceneSkip() {
 }
 function sceneHelp(kind) { if (!scn.help.includes(kind)) scn.help.push(kind); }
 function sceneHint() { sceneKeep(); sceneHelp('hint'); scn.face = 'think'; scn.clue = sceneVal(sceneTurn().clue, scn.ctx); scn.frame = scn.turn; sceneScreen(); }
-function sceneZh() { sceneKeep(); scn.zh = !scn.zh; if (scn.zh && !scn.end) sceneHelp('zh'); sceneScreen(); }
+function sceneZh() { sceneKeep(); scn.zh = !scn.zh; if (scn.zh && !scn.end && !scn.coach) sceneHelp('zh'); sceneScreen(); }
 function sceneRestart() { sceneStart(scn.scene.id); }
 function sceneLeave() { sceneMicStop(); sceneQuiet(); scn = null; page('daily'); }
 function sceneMenu(id) { sceneKeep(); scn.menuZh = scn.menuZh === id ? '' : id; sceneScreen(); sceneVoice([scn.scene.menu.find(m => m.id === id).en]); }
@@ -213,7 +262,7 @@ function sceneVoice(lines) {
     speechSynthesis.speak(u);
   });
 }
-function sceneSay() { if (scn) sceneVoice([scn.line.en, scn.end ? '' : scn.model]); }
+function sceneSay() { if (scn) sceneVoice([scn.line.en, scn.end ? '' : scn.coach?.en || scn.model]); }
 
 // ---- 說話輸入：只在裝置上辨識
 function sceneSR() { return window.SpeechRecognition || window.webkitSpeechRecognition || null; }
@@ -282,7 +331,7 @@ tapWordGloss = function (word) {
 };
 function sceneTapWord(el) {
   sceneQuiet();
-  if (!scn.end) sceneHelp('word');
+  if (!scn.end && !scn.coach) sceneHelp('word');
   tapWord(el.dataset.word, {text: el.dataset.text, source: '情境對話'});
 }
 function sceneWords(text) {
@@ -316,8 +365,8 @@ function sceneScreen() {
     '<div class="scene-counter"><span aria-hidden="true">' + onCounter + '</span></div></div>';
   const top = '<div class="scene-top"><b>' + sc.icon + ' ' + E(sc.title) + '</b><span>任務 ' + doneN + ' / ' + total + (scn.end ? '' : '：' + E(sc.missions[scn.mission])) + '</span></div>';
   const tools = '<p class="scene-tools">' + btn('🔊 再聽一次', 'sceneSay()') + btn(scn.zh ? '收起中文' : '看中文', 'sceneZh()') +
-    (scn.end ? '' : btn('💡 提示', 'sceneHint()') + btn('重來', 'sceneRestart()') + btn('離開', 'sceneLeave()')) + '</p>';
-  const good = scn.good ? '<p class="scene-good" role="status">✓ ' + E(scn.said) + '<br><small>' + E(scn.good) + '</small></p>' : '';
+    (scn.end ? '' : (scn.coach ? '' : btn('💡 提示', 'sceneHint()')) + btn('重來', 'sceneRestart()') + btn('離開', 'sceneLeave()')) + '</p>';
+  const good = scn.good || scn.coach ? '<p class="scene-good" role="status">✓ ' + E(scn.said) + (scn.good ? '<br><small>' + E(scn.good) + '</small>' : '') + '</p>' : '';
   let below;
   if (scn.end) {
     const turns = scn.run.turns, own = turns.filter(t => t.result === 'ok').length;
@@ -328,9 +377,12 @@ function sceneScreen() {
     const frame = scn.frame === scn.turn && !scn.model ? '<p lang="en">' + E(sceneVal(turn.frame, scn.ctx)) + '</p>' : '';
     const note = scn.clue || scn.model ? '<div class="scene-note" role="status">' + (scn.clue ? '<p>💡 ' + E(scn.clue) + '</p>' : '') + frame +
       (scn.model ? '<p lang="en"><b>' + sceneWords(scn.model) + '</b> ' + btn('🔊', 'sceneVoice([scn.model])') + '</p><p class="scene-tools">跟著說一次，或 ' + btn('下一句', 'sceneSkip()') + '</p>' : '') + '</div>' : '';
-    below = good + note + (scn.retry ? '<p class="scene-small">🔁 上次練過</p>' : '') +
+    const c = scn.coach;
+    const coach = c ? '<div class="scene-note scene-us" role="status"><p class="scene-us-top">💬 ' + (c.general ? '這一題，美國人也常說' : '美國人會這樣說') + '</p><p class="scene-us-line" lang="en"><b>' + sceneWords(c.en) + '</b> ' + btn('🔊', 'sceneVoice([scn.coach.en])') + '</p><p>' + E(c.zh) + '</p>' +
+      (c.note ? '<p>' + E(c.note) + '</p>' : '') + '<p class="scene-tools">跟著說一次，或 ' + btn('下一句', 'sceneCoachNext()') + '</p></div>' : '';
+    below = good + (c ? coach : note) + (scn.retry && !c ? '<p class="scene-small">🔁 上次練過</p>' : '') +
       '<form class="scene-answer" onsubmit="event.preventDefault();sceneSend()">' + sceneMicHTML() +
-      '<input id="sceneInput" type="text" lang="en" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="用英文回答" placeholder="用英文回答" value="' + E(scn.draft) + '">' +
+      '<input id="sceneInput" type="text" lang="en" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="' + (c ? '跟著說一次' : '用英文回答') + '" placeholder="' + (c ? '跟著說或打一次' : '用英文回答') + '" value="' + E(scn.draft) + '">' +
       '<button type="submit" class="primary">送出</button></form>' + sceneMicNote();
   }
   const luna = document.getElementById('sceneLuna');
@@ -367,7 +419,7 @@ render = function () {
     '@keyframes sceneIdle{50%{transform:translateY(3px)}}@keyframes sceneTalk{50%{transform:translateY(-4px) rotate(.6deg)}}@media(prefers-reduced-motion:reduce){.scene-luna,.scene-luna.talk{animation:none}}' +
     '.scene-counter{position:absolute;z-index:2;left:0;right:0;bottom:0;height:calc(var(--size)*var(--part) - var(--down));background:var(--bg) left bottom calc(-1*var(--down))/auto var(--size) no-repeat}.scene-counter span{position:absolute;left:42%;top:-26px;font-size:40px;line-height:1.2}' +
     '.scene-answer{display:flex;gap:.5em;margin-top:.8em}.scene-answer input{flex:1;min-width:0;box-sizing:border-box;font-size:1.15em;padding:.5em .7em;border-radius:10px}.scene-answer button{white-space:nowrap}.scene-on{background:#c0392b!important;color:#fff!important}' +
-    '.scene-note,.scene-good{margin:.7em 0 0;padding:.4em .8em;border-left:4px solid #e0a030;background:rgba(224,160,48,.1);border-radius:6px}.scene-good{border-color:#4a9a5a;background:rgba(74,154,90,.1)}.scene-note p{margin:.3em 0}' +
+    '.scene-note,.scene-good{margin:.7em 0 0;padding:.4em .8em;border-left:4px solid #e0a030;background:rgba(224,160,48,.1);border-radius:6px}.scene-good{border-color:#4a9a5a;background:rgba(74,154,90,.1)}.scene-note p{margin:.3em 0}.scene-us{border-color:#4a7ab8;background:rgba(74,122,184,.12)}.scene-us-line{font-size:1.25em}.scene-us-top{font-weight:700;color:#2f5f9e}.scene-talk .scene-good small{color:inherit;opacity:1;font-size:.95em}' +
     '.scene-tools{display:flex;flex-wrap:wrap;gap:.5em;align-items:center;margin:.8em 0 0}.scene-small{font-size:.9em;opacity:.85;margin:.5em 0 0}' +
     '@media(max-width:560px){.scene-stage{--size:460px;--down:64px}.scene-room{height:320px;padding:0 0 0 8px}.scene-bubble{margin:10px 10px 0}.scene-bubble p{font-size:1.15em}.scene-menu{width:50%;font-size:.8em;margin-bottom:80px;padding:5px;gap:3px;border-width:4px}.scene-talk .scene-menu button{padding:3px 6px}.scene-luna{max-width:52%}.scene-counter span{font-size:32px;top:-20px}}';
   document.head.appendChild(s);
@@ -403,7 +455,8 @@ parentReport = function (d = date()) {
     const sc = sceneGet(run.scene);
     lines.push(sc.title + '（第 ' + run.visit + ' 次' + (run.done ? '' : '，沒有玩完') + '）');
     for (const t of run.turns) lines.push('・' + (sc.turns[t.id] ? sceneVal(sc.turns[t.id].en, {visit: 1, order: [{id: 'choc', count: 1}]}).split(/(?<=[.!]) /).at(-1) : t.id) + ' → ' + (t.said.join(' ／ ') || '（跳過）') + '｜' + (name[t.result] || t.result) +
-      (t.fix ? '（' + t.fix + '）' : '') + (t.help.length ? '｜' + t.help.map(h => help[h] || h).join('、') : '') + (t.input === 'voice' ? '｜用說的' : ''));
+      (t.fix ? '（' + t.fix + '）' : '') + (t.help.length ? '｜' + t.help.map(h => help[h] || h).join('、') : '') + (t.input === 'voice' ? '｜用說的' : '') +
+      (t.us?.natural ? '｜說法很口語' : t.us ? '｜教了：' + t.us.en + ({voice: '（跟著說了）', type: '（跟著打了）', try: '（試過，沒完全一樣）'}[t.us.repeat] || '（沒有跟著說）') : ''));
   }
   lines.push('對錯由網站規則判斷，不算進每日完成；沒有自己說好的句子下次先出。');
   r.text += lines.join('\n');
