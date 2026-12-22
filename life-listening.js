@@ -72,7 +72,7 @@ render = function () {
   if (document.getElementById('lifeStyle')) return;
   const s = document.createElement('style');
   s.id = 'lifeStyle';
-  s.textContent = '.life{max-width:680px;margin-inline:auto}.life-steps{line-height:1.8;padding-left:1.4em}' +
+  s.textContent = '.life{max-width:680px;margin-inline:auto}.life .tag{color:#6b5a2e!important}.life-steps{line-height:1.8;padding-left:1.4em}' +
     '.life-go{display:inline-block;padding:.7em 1.4em;border-radius:12px;background:#2f6f8f;color:#fff!important;font-size:1.15em;font-weight:700;text-decoration:none}' +
     '.life-go:focus-visible{outline:3px solid #e0a030;outline-offset:2px}.life-tip,.life-from{font-size:.9em}.life-from{opacity:.75}' +
     '.life-score{border-top:1px solid rgba(128,128,128,.35);margin-top:1em;padding-top:.4em}.life-score h2{font-size:1.1em}' +
