@@ -79,17 +79,18 @@ const CAFE_OFFMENU = {re: t => !cafeRead(t).length && /\b(?:would like|can i (?:
 
 const SCENES = [{
   id: 'cafe', title: '魔法咖啡店', en: 'Moon Café', icon: '☕', name: 'Luna', nameZh: '露娜', minutes: 3,
+  // talk：露娜說話時；happy：答對；serve：端出熱巧克力；counter：背景圖裡櫃台佔的高度比例。
   art: {
-    bg: 'assets/scenes/cafe/background.svg',
-    hello: 'assets/scenes/cafe/luna-hello.svg', happy: 'assets/scenes/cafe/luna-happy.svg',
-    think: 'assets/scenes/cafe/luna-think.svg', cheer: 'assets/scenes/cafe/luna-cheer.svg',
-    counter: true
+    bg: 'assets/scenes/cafe/background.webp', counter: .297,
+    hello: 'assets/scenes/cafe/luna-hello.webp', talk: 'assets/scenes/cafe/luna-talk.webp', think: 'assets/scenes/cafe/luna-think.webp',
+    happy: 'assets/scenes/cafe/luna-happy.webp', serve: 'assets/scenes/cafe/luna-serve.webp'
   },
   menu: CAFE_MENU,
   missions: ['點一份你想要的', '回答露娜的問題', '說感想，聊一句'],
   again: {fix: {en: 'Almost! Try again.', zh: '差一點！再試一次。'}, unclear: {en: 'Sorry, could you say that again?', zh: '不好意思，可以再說一次嗎？'},
     model: {en: 'Say it with me.', zh: '跟我一起說。'}},
   end: {en: 'You did it! See you next time.', zh: '你做到了！下次見。'},
+  serveFace: ctx => (ctx.order || []).some(o => o.id === 'choc') ? {face: 'serve', icon: '☕'} : null,
   served: ctx => (ctx.order || []).map(o => cafeItem(o.id).icon.repeat(Math.min(o.count, 3))).join(''),
   first: 'order',
   // 下一句：點完先問一個細節（跳過她已經說過的），再加點、內用外帶、感想，最後聊一題（輪流，上次沒說好的先出）。

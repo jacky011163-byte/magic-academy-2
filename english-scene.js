@@ -6,7 +6,7 @@
 
 let scn = null;                                  // 正在玩的這一次（只在記憶體，重新整理就重新開始）
 let sceneMic = {state: 'none', note: ''};        // none 用打字｜download 可開啟｜loading 下載中｜ready 可說｜on 聽她說
-let sceneRec = null, sceneTalkToken = 0;
+let sceneFaceTimer = 0, sceneRec = null, sceneTalkToken = 0;
 
 function sceneStore() { return S.sceneTalk || (S.sceneTalk = {version: 1, runs: [], review: {}}); }
 function sceneGet(id) { return SCENES.find(s => s.id === id) || SCENES[0]; }
@@ -84,6 +84,7 @@ function sceneStart(id) {
   const scene = sceneGet(id), st = sceneStore(), visit = st.runs.filter(r => r.scene === scene.id && r.done).length + 1;
   const run = {id: crypto.randomUUID(), day: poolDay(missionDate()), scene: scene.id, visit, turns: [], done: false, started: new Date().toISOString(), ended: null};
   scn = {scene, run, ctx: {visit, order: []}, pending: Object.keys(st.review), face: 'hello', served: '', draft: '', input: 'type', said: '', mission: 0, end: false};
+  scn.poses = Object.values(scene.art).filter(x => typeof x === 'string').map(x => Object.assign(new Image(), {src: sceneSrc(x)}));   // 先載好，換姿勢才不會閃
   sceneAsk(scene.first, null);
   page('scene');
   sceneMicCheck();
@@ -93,7 +94,12 @@ function sceneTurn() { return scn.scene.turns[scn.turn]; }
 function sceneAsk(id, react) {
   const turn = scn.scene.turns[id];
   Object.assign(scn, {turn: id, tries: 0, attempts: [], fix: null, help: [], model: '', clue: '', zh: false, draft: '', input: 'type', mission: turn.mission, retry: scn.pending.includes(id)});
-  if (turn.serve) scn.served = scn.scene.served(scn.ctx);
+  scn.hold = '';
+  if (turn.serve) {
+    scn.served = scn.scene.served(scn.ctx);
+    const pose = scn.scene.serveFace?.(scn.ctx);
+    if (pose) Object.assign(scn, {face: pose.face, hold: pose.icon});
+  }
   scn.line = {en: [react?.en, sceneVal(turn.en, scn.ctx)].filter(Boolean).join(' '), zh: [react?.zh, sceneVal(turn.zh, scn.ctx)].filter(Boolean).join('')};
 }
 // 回答完她的反問，只把問句再問一次（不重複「歡迎光臨」）。
@@ -120,7 +126,7 @@ function sceneSend() {
     sceneScreen(); return;
   }
   if (res.kind === 'ask') {
-    Object.assign(scn, {face: 'happy', line: sceneAgainLine(res.say), draft: '', zh: false, clue: spell});
+    Object.assign(scn, {face: 'hello', line: sceneAgainLine(res.say), draft: '', zh: false, clue: spell});
     sceneScreen(); sceneSay(); return;
   }
   if (res.kind === 'ok' || res.kind === 'open') {
@@ -137,7 +143,7 @@ function sceneSend() {
   const say = scn.tries > 1 ? 'model' : res.kind;
   scn.line = say === 'model' ? scn.scene.again.model : sceneAgainLine(scn.scene.again[say]);
   scn.zh = false;
-  if (scn.tries > 1) scn.model = sceneModel(res.t);
+  if (scn.tries > 1) Object.assign(scn, {face: 'hello', model: sceneModel(res.t)});
   scn.clue = res.kind === 'fix' ? (scn.tries > 1 && res.full ? res.full : res.clue) : sceneVal(turn.clue, scn.ctx);
   if (spell) scn.clue += '　' + spell;
   sceneScreen();
@@ -156,7 +162,7 @@ function sceneDone(result, react, good) {
   if (next) sceneAsk(next, react);
   else {
     const end = scn.scene.end;
-    Object.assign(scn, {end: true, face: 'cheer', zh: false, line: {en: [react?.en, end.en].filter(Boolean).join(' '), zh: [react?.zh, end.zh].filter(Boolean).join('')}});
+    Object.assign(scn, {end: true, face: 'happy', zh: false, line: {en: [react?.en, end.en].filter(Boolean).join(' '), zh: [react?.zh, end.zh].filter(Boolean).join('')}});
     scn.run.done = true;
     scn.run.ended = new Date().toISOString();
   }
@@ -180,11 +186,24 @@ function sceneMenu(id) { sceneKeep(); scn.menuZh = scn.menuZh === id ? '' : id; 
 function sceneKeep() { const el = document.getElementById('sceneInput'); if (el && scn) scn.draft = el.value; }
 
 // ---- 露娜的聲音：用裝置本來的語音（家長：先不改，維持 Chrome）
-function sceneQuiet() { sceneTalkToken++; try { speechSynthesis.cancel(); } catch {} document.getElementById('sceneLuna')?.classList.remove('talk'); }
+function sceneQuiet() { sceneTalkToken++; try { speechSynthesis.cancel(); } catch {} sceneTalking(false); }
+// 姿勢：開心先停一下再回到平常；平常的樣子在說話時換成說話的圖。
+function scenePose() {
+  const el = document.getElementById('sceneLuna');
+  if (!el || !scn) return;
+  const art = scn.scene.art, src = sceneSrc(scn.talking && scn.face === 'hello' ? art.talk : art[scn.face] || art.hello);
+  if (el.getAttribute('src') !== src) el.src = src;
+  el.classList.toggle('talk', !!scn.talking);
+}
+function sceneTalking(on) { if (scn) scn.talking = on; scenePose(); }
+function sceneSettle() {
+  clearTimeout(sceneFaceTimer);
+  if (scn?.face === 'happy' && !scn.end) sceneFaceTimer = setTimeout(() => { if (scn?.face === 'happy' && !scn.end) { scn.face = 'hello'; scenePose(); } }, 1600);
+}
 function sceneVoice(lines) {
   if (typeof listenSpeechOK !== 'function' || !listenSpeechOK()) return;
   sceneQuiet();
-  const token = sceneTalkToken, voice = listenVoices().W, luna = on => { if (token === sceneTalkToken) document.getElementById('sceneLuna')?.classList.toggle('talk', on); };
+  const token = sceneTalkToken, voice = listenVoices().W, luna = on => { if (token === sceneTalkToken) sceneTalking(on); };
   lines.filter(Boolean).forEach((text, i, all) => {
     const u = new SpeechSynthesisUtterance(text.replace(/café/gi, 'cafe'));
     u.lang = 'en-US'; u.rate = .85; u.pitch = 1.15;
@@ -290,10 +309,11 @@ function sceneScreen() {
   const sc = scn.scene, turn = sceneTurn(), art = sc.art, total = sc.missions.length, doneN = scn.end ? total : scn.mission;
   const menu = '<div class="scene-menu"><b>MENU</b>' + sc.menu.map(m => '<button type="button" onclick="sceneMenu(\'' + m.id + '\')"><span>' + m.icon + ' ' + E(m.en) + '</span><small>' +
     (scn.menuZh === m.id ? E(m.zh) : m.price + ' 元') + '</small></button>').join('') + '</div>';
-  const stage = '<div class="scene-stage" style="background-image:url(\'' + sceneSrc(art.bg) + '\')">' +
+  const onCounter = scn.hold ? scn.served.replace(scn.hold, '') : scn.served;
+  const stage = '<div class="scene-stage" style="--bg:url(\'' + sceneSrc(art.bg) + '\');--part:' + art.counter + '">' +
     '<div class="scene-bubble"><b>' + E(sc.name) + '</b><p lang="en">' + sceneWords(scn.line.en) + '</p>' + (scn.zh ? '<p class="scene-zh">' + E(scn.line.zh) + '</p>' : '') + '</div>' +
-    '<div class="scene-room">' + menu + '<img id="sceneLuna" class="scene-luna" src="' + sceneSrc(art[scn.face] || art.hello) + '" alt="' + E(sc.nameZh) + '"></div>' +
-    (art.counter ? '<div class="scene-counter"><span aria-hidden="true">' + scn.served + '</span></div>' : '') + '</div>';
+    '<div class="scene-room">' + menu + '<img id="sceneLuna" class="scene-luna" src="' + sceneSrc(art.hello) + '" alt="' + E(sc.nameZh) + '"></div>' +
+    '<div class="scene-counter"><span aria-hidden="true">' + onCounter + '</span></div></div>';
   const top = '<div class="scene-top"><b>' + sc.icon + ' ' + E(sc.title) + '</b><span>任務 ' + doneN + ' / ' + total + (scn.end ? '' : '：' + E(sc.missions[scn.mission])) + '</span></div>';
   const tools = '<p class="scene-tools">' + btn('🔊 再聽一次', 'sceneSay()') + btn(scn.zh ? '收起中文' : '看中文', 'sceneZh()') +
     (scn.end ? '' : btn('💡 提示', 'sceneHint()') + btn('重來', 'sceneRestart()') + btn('離開', 'sceneLeave()')) + '</p>';
@@ -313,7 +333,11 @@ function sceneScreen() {
       '<input id="sceneInput" type="text" lang="en" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="用英文回答" placeholder="用英文回答" value="' + E(scn.draft) + '">' +
       '<button type="submit" class="primary">送出</button></form>' + sceneMicNote();
   }
+  const luna = document.getElementById('sceneLuna');
   $('#app').innerHTML = '<section class="panel scene-talk">' + top + stage + below + tools + '</section>';
+  if (luna) document.getElementById('sceneLuna').replaceWith(luna);   // 沿用同一張圖，畫面更新時人物不會閃
+  scenePose();
+  sceneSettle();
   const box = document.getElementById('sceneInput');
   if (box) {
     box.oninput = () => { if (scn) scn.input = 'type'; };
@@ -330,22 +354,22 @@ render = function () {
   const s = document.createElement('style');
   s.id = 'sceneStyle';
   s.textContent = '.scene-talk{max-width:860px;margin-inline:auto}.scene-top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.3em 1em;margin-bottom:.6em}' +
-    '.scene-stage{position:relative;overflow:hidden;border-radius:16px;background:#2b2350 center/cover;display:flex;flex-direction:column}' +
+    '.scene-stage{position:relative;overflow:hidden;border-radius:16px;--size:600px;--down:72px;background:var(--bg) left bottom calc(-1*var(--down))/auto var(--size) no-repeat,linear-gradient(90deg,#f0cb98 30%,#7d3440 31%);display:flex;flex-direction:column}' +
     '.scene-bubble{position:relative;z-index:3;margin:14px 14px 0;padding:10px 16px;background:#fffdf6;color:#2c2340;border-radius:16px;box-shadow:0 3px 10px #0005}' +
     '.scene-bubble:after{content:"";position:absolute;right:22%;bottom:-13px;border:7px solid transparent;border-top-color:#fffdf6}' +
     '.scene-bubble b{font-size:.8em;color:#7a4a9a}.scene-bubble p{margin:.15em 0;font-size:1.3em;line-height:1.5}.scene-bubble .scene-zh{font-size:1em;color:#5b5470}' +
     '.scene-talk .scene-word{all:unset;cursor:pointer;border-bottom:1px dotted currentColor}.scene-talk .scene-word:hover,.scene-talk .scene-word:focus-visible{background:#ffe9a8;color:#2c2340}' +
-    '.scene-room{position:relative;display:flex;justify-content:space-between;align-items:flex-end;height:330px;padding:0 4% 0 14px}' +
-    '.scene-menu{align-self:center;width:min(46%,250px);background:#2d3b35;border:5px solid #9a6b3f;border-radius:10px;padding:8px;color:#fdf6e3;display:grid;gap:4px;text-align:center;margin-bottom:46px}' +
+    '.scene-room{position:relative;display:flex;justify-content:space-between;align-items:flex-end;height:390px;padding:0 9% 0 2.5%}' +
+    '.scene-menu{align-self:center;width:min(46%,250px);background:#2d3b35;border:5px solid #9a6b3f;border-radius:10px;padding:8px;color:#fdf6e3;display:grid;gap:4px;text-align:center;margin-bottom:96px}' +
     '.scene-talk .scene-menu button{all:unset;cursor:pointer;display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 .6em;text-align:left;padding:6px 8px;border-radius:6px;background:#ffffff14}' +
     '.scene-talk .scene-menu button:focus-visible{outline:2px solid #ffe08a}.scene-menu small{color:#ffe08a}' +
-    '.scene-luna{height:100%;max-width:54%;object-fit:contain;object-position:bottom;transform-origin:bottom;animation:sceneIdle 4s ease-in-out infinite}.scene-luna.talk{animation:sceneTalk .5s ease-in-out infinite}' +
+    '.scene-luna{height:calc(100% - var(--size)*var(--part) + var(--down) + 34px);margin-bottom:calc(var(--size)*var(--part) - var(--down) - 34px);max-width:54%;object-fit:contain;object-position:bottom;transform-origin:bottom;animation:sceneIdle 4s ease-in-out infinite}.scene-luna.talk{animation:sceneTalk .5s ease-in-out infinite}' +
     '@keyframes sceneIdle{50%{transform:translateY(3px)}}@keyframes sceneTalk{50%{transform:translateY(-4px) rotate(.6deg)}}@media(prefers-reduced-motion:reduce){.scene-luna,.scene-luna.talk{animation:none}}' +
-    '.scene-counter{position:absolute;z-index:2;left:0;right:0;bottom:0;height:52px;background:linear-gradient(#b9824f,#8a5a33);border-top:6px solid #d9a56e}.scene-counter span{position:absolute;left:46%;bottom:30px;font-size:40px;line-height:1}' +
+    '.scene-counter{position:absolute;z-index:2;left:0;right:0;bottom:0;height:calc(var(--size)*var(--part) - var(--down));background:var(--bg) left bottom calc(-1*var(--down))/auto var(--size) no-repeat}.scene-counter span{position:absolute;left:42%;top:-26px;font-size:40px;line-height:1.2}' +
     '.scene-answer{display:flex;gap:.5em;margin-top:.8em}.scene-answer input{flex:1;min-width:0;box-sizing:border-box;font-size:1.15em;padding:.5em .7em;border-radius:10px}.scene-answer button{white-space:nowrap}.scene-on{background:#c0392b!important;color:#fff!important}' +
     '.scene-note,.scene-good{margin:.7em 0 0;padding:.4em .8em;border-left:4px solid #e0a030;background:rgba(224,160,48,.1);border-radius:6px}.scene-good{border-color:#4a9a5a;background:rgba(74,154,90,.1)}.scene-note p{margin:.3em 0}' +
     '.scene-tools{display:flex;flex-wrap:wrap;gap:.5em;align-items:center;margin:.8em 0 0}.scene-small{font-size:.9em;opacity:.85;margin:.5em 0 0}' +
-    '@media(max-width:560px){.scene-room{height:285px;padding:0 0 0 8px}.scene-bubble{margin:10px 10px 0}.scene-bubble p{font-size:1.15em}.scene-menu{width:50%;font-size:.8em;margin-bottom:34px;padding:5px;gap:3px;border-width:4px}.scene-talk .scene-menu button{padding:3px 6px}.scene-luna{max-width:50%}.scene-counter{height:42px}.scene-counter span{font-size:32px;bottom:22px}}';
+    '@media(max-width:560px){.scene-stage{--size:460px;--down:64px}.scene-room{height:320px;padding:0 0 0 8px}.scene-bubble{margin:10px 10px 0}.scene-bubble p{font-size:1.15em}.scene-menu{width:50%;font-size:.8em;margin-bottom:80px;padding:5px;gap:3px;border-width:4px}.scene-talk .scene-menu button{padding:3px 6px}.scene-luna{max-width:52%}.scene-counter span{font-size:32px;top:-20px}}';
   document.head.appendChild(s);
 })();
 
