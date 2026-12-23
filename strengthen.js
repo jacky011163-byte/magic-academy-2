@@ -306,7 +306,7 @@ function stEnGrammarQuestions(events = stEnFirsts()) {
 // 單字：照當時答錯的考法再考一次；聽力錯的改考英翻中；最新單元的新字一律拼字。
 function stEnWordQuestions(events = stEnFirsts()) {
   const today = date(), words = new Map(focusWordPool().map(w => [wordKey(w[0]), w])), newest = new Set(libraryWords('new').map(w => wordKey(w[0]))), paused = enPausedWords();
-  try { for (const it of S.practicePool?.english?.words || []) if (it.word && it.meaning && !words.has(wordKey(it.word))) words.set(wordKey(it.word), [it.word, it.meaning]); }
+  try { for (const it of S.practicePool?.english?.words || []) if (it.word && it.gloss && !words.has(wordKey(it.word))) words.set(wordKey(it.word), [it.word, it.gloss]); }
   catch (error) { console.warn('強化挑戰：讀單字題目池失敗', error); }
   const examples = wordClozeExamples(), distract = libraryWords('existing');
   const modeOf = e => {
