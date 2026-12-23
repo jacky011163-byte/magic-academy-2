@@ -230,10 +230,28 @@ function itemEnsureRound() {
   finally { page = go; poolCurrentComplete = completeBase; }
 }
 
+// 今天的回合已經排好、但這一項還沒開始作答：裡面有停出單元（EN_PAUSED_UNITS）的題目就換一份，題數不變；已經開始的照舊做完。
+let itemPausedTried = null;
+function itemDropPaused() {
+  const key = missionDate(), round = poolRound(key);
+  if (itemPausedTried === date() + ':' + key || !saving || loadValidationFailed || !round?.chineseItems || poolDay(key) !== date()) return;
+  itemPausedTried = date() + ':' + key;
+  const words = enPausedWords(), has = {grammar: enPausedGrammar, words: q => words.has(wordKey(q[4]))};
+  const stale = ['grammar', 'words'].filter(k => round[k].some(has[k]) &&
+    !daySessions(key).some(s => s.task === k && (s.lap || 0) === (round.laps?.[k] || 0)));
+  if (!stale.length) return;
+  const snap = itemFreshSnapshot();
+  for (const k of stale) if (snap[k].length >= round[k].length) {
+    round[k] = snap[k];
+    if (k === 'words') round.wordGate = snap.wordGate || null;
+  }
+  save();
+}
+
 const itemRenderBase = render;
 render = function () {
   if (['daily', 'middleEarth', 'cnDaily', 'map'].includes(view) && !S.active && !cnState().active) {
-    try { itemEnsureRound(); itemSettle(); } catch (error) { console.warn('項目結算失敗', error); }
+    try { itemEnsureRound(); itemDropPaused(); itemSettle(); } catch (error) { console.warn('項目結算失敗', error); }
   }
   itemRenderBase();
 };

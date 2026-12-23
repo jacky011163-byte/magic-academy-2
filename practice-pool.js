@@ -522,6 +522,21 @@ function poolWordGateLine(gate, audience='child') {
   return '英檢中級新字今天'+(gate.limit?'減為 '+gate.limit+' 個':'暫停')+'：'+gate.reasons.join('；')+'（門檻為暫定值）';
 }
 
+// 家長 12/23「取消單元35」「一起拿掉」：這裡列的英文單元，每日文法、單字和強化挑戰都不再出題；題目資料和作答紀錄都留著。
+// 停的是最新單元時，新教材 10 題和單元單字 10 題改由到期複習補滿，不拿舊單元當新單元；之後上新單元（例如 36）就自動恢復新教材。
+const EN_PAUSED_UNITS=new Set(['35']);
+// 可傳題庫原題、每日題目（陣列）或題目池題目。
+function enPausedGrammar(q) {
+  if(!q) return false;
+  if(!Array.isArray(q)) return EN_PAUSED_UNITS.has(String(q.unit??''))||EN_PAUSED_UNITS.has(poolGrammarUnit({family:q.family,itemId:q.itemId||q.id,skill:q.skill}));
+  const m=q[8]||{};
+  return EN_PAUSED_UNITS.has(String(m.unit??''))||EN_PAUSED_UNITS.has(poolGrammarUnit({family:m.pool?.family||m.family,itemId:q[4],skill:m.skill}));
+}
+function enPausedWords() {
+  return new Set(allUnits().filter(u=>EN_PAUSED_UNITS.has(String(u.unit))).flatMap(u=>u.words.map(w=>wordKey(w[0]))));
+}
+const enLatestPaused=()=>EN_PAUSED_UNITS.has(String(latestWeeklyUnit().unit));
+
 function poolMakeSnapshot(key,day) {
   const pool=S.practicePool, selector=poolSelector(pool,day,key);
   const {evidence}=selector.history;
@@ -545,7 +560,7 @@ function poolMakeSnapshot(key,day) {
   function pick(category, count, baseline, expanded, maker, kind, only) {
     const kinds=Array.isArray(category)?category:[category];
     category=kinds[0];
-    const available=poolItems(pool).filter(q=>kinds.includes(poolEntryKind(q))&&(!only||only(q))&&selector.eligible(q));
+    const available=poolItems(pool).filter(q=>kinds.includes(poolEntryKind(q))&&!(kind==='grammar'&&enPausedGrammar(q))&&(!only||only(q))&&selector.eligible(q));
     const ordered=list=>kind==='language'?poolWeaveChinese(selector.order(list)):selector.order(list);
     const list=[];
     if(retest) {baseline=baseline.filter(q=>seen(q,kind));expanded=expanded.filter(q=>seen(q,kind));}
@@ -579,22 +594,22 @@ function poolMakeSnapshot(key,day) {
     }
     return list;
   }
-  const grammarBase=poolBaseGrammar(), activeUnit=latestWeeklyUnit().unit;
-  const rawGrammar=EXAM_QUESTIONS.filter(q=>Array.isArray(q.options)&&q.options.includes(q.answer)&&!q.passage);
+  const grammarBase=poolBaseGrammar().filter(q=>!enPausedGrammar(q)), activeUnit=latestWeeklyUnit().unit, unitPaused=enLatestPaused();
+  const rawGrammar=EXAM_QUESTIONS.filter(q=>Array.isArray(q.options)&&q.options.includes(q.answer)&&!q.passage&&!enPausedGrammar(q));
   // 文法：每天都是新教材 10＋到期複習 5＋偵探 5＝20 題（2026-12-12 家長決定，一三五也從 30 改 20）。
   // 定位測驗不放在每日文法裡（2026-12-12 家長決定：獨立一格一次做完，見 placement-test.js）。
   // 偵探題不夠時，沿用網站原邏輯以複習題補足，每回總數不變。
   const reviewMaker=q=>poolGrammarQuestion(q,pool,'review');
   const reviewBase=grammarBase.filter(q=>q[7]!=='new'), reviewRaw=rawGrammar.filter(q=>q.unit!==activeUnit).map(q=>examQuestion(q,'review'));
-  const detSlots=5, reviewSlots=20-10-detSlots;
+  const detSlots=5, reviewSlots=20-(unitPaused?0:10)-detSlots;
   // 新教材 10 題只出最新單元（2026-12-14 家長決定：新單元因應課程先拉出來多練）；
   // 舊單元的新教材題（例如 Unit 34 換句）回到複習位置，照到期順序和其他複習題一起排。以後換新單元也照這條。
   const currentUnit=q=>{const u=poolGrammarUnit(q);return u===null||u===String(activeUnit);};
-  const oldNewUnit=q=>poolEntryKind(q)!=='grammarNewUnit'||!currentUnit(q);
+  const oldNewUnit=q=>unitPaused||poolEntryKind(q)!=='grammarNewUnit'||!currentUnit(q);
   const reviewKinds=['grammarReview','grammarNewUnit'];
   const grammar=retest?pick(reviewKinds,20,grammarBase,
     rawGrammar.map(q=>examQuestion(q,'review')),reviewMaker,'grammar',q=>!poolPlacement(q)):[
-    ...pick('grammarNewUnit',10,grammarBase.filter(q=>q[7]==='new'),
+    ...unitPaused?[]:pick('grammarNewUnit',10,grammarBase.filter(q=>q[7]==='new'),
       rawGrammar.filter(q=>q.unit===activeUnit).map(q=>examQuestion(q,'new')),q=>poolGrammarQuestion(q,pool,'new'),'grammar',currentUnit),
     ...pick(reviewKinds,detSlots,reviewBase,reviewRaw,reviewMaker,'grammar',q=>poolDetective(q)&&oldNewUnit(q)),
     ...reviewMix(),
@@ -602,7 +617,7 @@ function poolMakeSnapshot(key,day) {
   // 隔天同觀念換句（家長 12/21）：昨天答錯的文法觀念，今天換一題同觀念、不同句子的題目，換掉複習位置的一般題，總題數不變。
   if(!retest&&!selector.today.length) poolSameConceptSwap(grammar,{day,evidence,selector,
     universe:()=>[...grammarBase,...rawGrammar.map(q=>examQuestion(q,'review')),
-      ...poolItems(pool).filter(q=>reviewKinds.includes(poolEntryKind(q))&&!poolPlacement(q)&&selector.eligible(q)).map(reviewMaker)]});
+      ...poolItems(pool).filter(q=>reviewKinds.includes(poolEntryKind(q))&&!enPausedGrammar(q)&&!poolPlacement(q)&&selector.eligible(q)).map(reviewMaker)]});
   // 到期複習 5 題（家長 12/16 選擇）：新進的練習卷錯題（family 以 t＋月日-w 開頭，例如 t1216-w30）每回最多 2 題，
   // 依觀念組別順序出；其餘 3 題照原本的到期順序出舊的複習題，舊錯題不被擠掉。練習卷錯題出完，5 題都回到原本順序。
   function reviewMix() {
@@ -611,6 +626,7 @@ function poolMakeSnapshot(key,day) {
     gaps.grammarReview-=POOL_PAPER_MISTAKES_PER_ROUND-paper.length;
     return [...paper,...pick(reviewKinds,reviewSlots-paper.length,reviewBase,reviewRaw,reviewMaker,'grammar',q=>due(q)&&!poolPaperMistake(q))];
   }
+  const pausedWords=enPausedWords();
   const wordItems=new Map(selector.order((pool?.english.words||[]).filter(q=>!poolGeptWord(q)&&selector.eligible(q)))
     .map(item=>[wordKey(item.word),item]).slice(0,15));
   const status=vocabularyStatus, reportStatus=reviewWordStatus, examplesFor=wordClozeExamples, wordEvidenceFor=vocabularyEvidence;
@@ -622,7 +638,7 @@ function poolMakeSnapshot(key,day) {
   let wordBase;
   const wordExtra={};
   // 英檢中級字：照單字分組表的每日順序，每天取還沒練過的前 10 個（記不住時減量或暫停，見 poolWordGate）；練過的字併入到期複習的字庫。
-  const geptItems=(pool?.english.words||[]).filter(it=>poolGeptWord(it)&&poolVerified(it)&&it.earliestDate<=day&&
+  const geptItems=(pool?.english.words||[]).filter(it=>poolGeptWord(it)&&!pausedWords.has(wordKey(it.word))&&poolVerified(it)&&it.earliestDate<=day&&
     !pool.retired.some(r=>r.itemId===it.itemId))
     .sort((a,b)=>a.earliestDate.localeCompare(b.earliestDate)||a.priority-b.priority||a.itemId.localeCompare(b.itemId));
   let geptNew=[], wordGate=null;
@@ -641,9 +657,9 @@ function poolMakeSnapshot(key,day) {
     // 記得住才加新字（家長 12/12 決定）：學過的英檢中級字到期複習答不好、或積太多沒複習時，新字先減量或暫停。
     wordGate=poolWordGate(geptItems,wordEvidence,day);
     geptNew=retest?[]:geptItems.filter(it=>!seenWords.has(wordKey(it.word))).slice(0,wordGate.today);
-    wordBase=poolBaseWords();
+    wordBase=poolBaseWords().filter(q=>!pausedWords.has(wordKey(q[4])));
     for(const scope of ['new','existing']) {
-      const bank=scope==='new'?libraryWords('new'):[...libraryWords(),...geptSeen], modes=scope==='new'?newWordModes:reviewWordModes;
+      const bank=(scope==='new'?libraryWords('new'):[...libraryWords(),...geptSeen]).filter(w=>!pausedWords.has(wordKey(w[0]))), modes=scope==='new'?newWordModes:reviewWordModes;
       const chosen=selectVocabulary(bank,Math.min(bank.length,scope==='new'?30:80),scope);
       const assessment=scope==='new'?vocabularyStatus:reviewWordStatus;
       wordExtra[scope]=chosen.flatMap(({w,mode})=>
@@ -670,7 +686,7 @@ function poolMakeSnapshot(key,day) {
   // 單字：補習班新字 10＋到期複習 10＋英檢中級字 10；英檢中級字不夠或減量時，到期複習補足 30。
   const geptQs=(wordExtra.gept||[]).slice(0,10);
   for(const q of geptQs) {selector.add(poolQuestionRef(q,'words'));words.push(q);}
-  for(const [scope,count] of retest?[['existing',30]]:[['new',10],['existing',20-geptQs.length]]) {
+  for(const [scope,count] of retest?[['existing',30]]:unitPaused?[['existing',30-geptQs.length]]:[['new',10],['existing',20-geptQs.length]]) {
     const base=wordBase.filter(q=>q[6]===scope);
     const candidates=[...base,...wordExtra[scope]].filter(q=>!retest||seen(q,'words'));
     for(let relax=0;relax<=3&&words.filter(q=>q[6]===scope&&!q[8]?.gept).length<count;relax++) for(const original of candidates) {
