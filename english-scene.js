@@ -50,7 +50,8 @@ function sceneSpell(scene, turn, t) {
   }).join(' ');
   return {text: out, notes};
 }
-function sceneHit(re, t) { return typeof re === 'function' ? re(t) : re.exec(t); }
+function sceneHit(re, t, ctx) { return typeof re === 'function' ? re(t, ctx) : re.exec(t); }
+function sceneSaid(say, ctx) { return say && {en: sceneVal(say.en, ctx), zh: sceneVal(say.zh, ctx)}; }
 // 結果 kind：ok 說得通｜fix 確定要改｜ask 她反問，店員回答後再問｜zh 有中文｜open 網站不確定｜unclear 沒聽懂｜empty 沒寫
 function sceneJudge(scene, turn, text, ctx, input) {
   const zh = [...new Set(String(text).match(/[\u3400-\u9fff\uf900-\ufaff]+/g) || [])];
@@ -65,15 +66,16 @@ function sceneJudge(scene, turn, text, ctx, input) {
   const spell = sceneSpell(scene, turn, sceneNorm(text)), t = spell.text;
   if (!t) return {kind: 'empty'};
   const base = {t, spell: input === 'voice' ? [] : spell.notes};
-  for (const a of turn.asks || []) if (sceneHit(a.re, t)) return {...base, kind: 'ask', say: a};
+  for (const a of turn.asks || []) if (sceneHit(a.re, t, ctx)) return {...base, kind: 'ask', say: sceneSaid(a, ctx)};
   const parts = String(text).split(/[.!?,;\n]+/).map(sceneNorm).filter(Boolean);
   for (const f of turn.fixes || []) {
+    if (f.when && !f.when(ctx)) continue;                      // 只在某種問法才算錯
     if (f.typed && input === 'voice') continue;                // 聽寫常把 iced 寫成 ice，不算她錯
     const m = f.part ? parts.map(x => f.re.exec(x)).find(Boolean) : f.re.exec(t);
     if (m) return {...base, kind: 'fix', fix: f, clue: sceneVal(f.clue, ctx, m), full: sceneVal(f.full, ctx, m)};
   }
-  if (turn.off && turn.off.re(t)) return {...base, kind: 'ask', say: turn.off};
-  for (const o of turn.ok || []) if (sceneHit(o.re, t)) return {...base, kind: 'ok', ok: o};
+  if (turn.off && turn.off.re(t, ctx)) return {...base, kind: 'ask', say: sceneSaid(turn.off, ctx)};
+  for (const o of turn.ok || []) if (sceneHit(o.re, t, ctx)) return {...base, kind: 'ok', ok: o};
   const words = t.split(' ');
   if (turn.open && words.length >= 3 && words.filter(sceneKnown).length / words.length >= .7) return {...base, kind: 'open'};
   return {...base, kind: 'unclear'};
@@ -100,6 +102,7 @@ function sceneAsk(id, react) {
     const pose = scn.scene.serveFace?.(scn.ctx);
     if (pose) Object.assign(scn, {face: pose.face, hold: pose.id});
   }
+  scn.q = sceneVal(turn.en, scn.ctx).match(/[^.!?]+\?/g)?.at(-1).trim() || '';
   scn.line = {en: [react?.en, sceneVal(turn.en, scn.ctx)].filter(Boolean).join(' '), zh: [react?.zh, sceneVal(turn.zh, scn.ctx)].filter(Boolean).join('')};
 }
 // 回答完她的反問，只把問句再問一次（不重複「歡迎光臨」）。
@@ -132,7 +135,7 @@ function sceneSend() {
   }
   if (res.kind === 'ok' || res.kind === 'open') {
     res.ok?.set?.(scn.ctx, res.t);
-    const react = res.kind === 'open' ? {en: 'Oh, I see! Thank you for telling me.', zh: '喔，原來如此！謝謝你告訴我。'} : res.ok.say;
+    const react = res.kind === 'open' ? {en: 'Oh, I see! Thank you for telling me.', zh: '喔，原來如此！謝謝你告訴我。'} : sceneSaid(res.ok.say, scn.ctx);
     const good = [res.kind === 'open' ? '這句網站不確定對不對，會留給大人看。' : '', spell].filter(Boolean);
     sceneDone(res.kind === 'open' ? 'open' : scn.model ? 'model' : scn.fix ? 'fixed' : 'ok', react, good.join('　'), {t: res.t, open: res.kind === 'open'});
     return;
@@ -153,7 +156,7 @@ function sceneSend() {
 // ---- 美國人會這樣說（家長 12/22：「在小孩回答後，針對美國口語化的回答給予建議」）
 // 只比對事先寫好的說法：對到就針對她的句子教一句；沒對到（或網站不確定）就給這一題的通用說法，不假裝分析過。
 function sceneUs(turn, t, open) {
-  const list = turn.us || [], u = open ? list.find(x => x.general) : list.find(x => !x.re || sceneHit(x.re, t));
+  const list = turn.us || [], u = open ? list.find(x => x.general) : list.find(x => !x.re || sceneHit(x.re, t, scn.ctx));
   if (!u || u.none) return null;
   return {natural: !!u.natural, general: !!(u.general || open), en: u.natural ? '' : sceneVal(u.en, scn.ctx, t), zh: sceneVal(u.zh, scn.ctx, t)};
 }
@@ -186,7 +189,7 @@ function sceneCoachNext(good) {
 }
 function sceneDone(result, react, good, heard) {
   const st = sceneStore(), id = scn.turn;
-  const us = heard ? sceneUs(sceneTurn(), heard.t, heard.open) : null, log = {id, result, tries: scn.tries, said: scn.attempts.slice(-5), fix: scn.fix?.label || '', help: scn.help.slice(), input: scn.input};
+  const us = heard ? sceneUs(sceneTurn(), heard.t, heard.open) : null, log = {id, q: scn.q, result, tries: scn.tries, said: scn.attempts.slice(-5), fix: scn.fix?.label || '', help: scn.help.slice(), input: scn.input};
   if (us) log.us = us.natural ? {natural: true} : {en: us.en, repeat: ''};
   scn.run.turns.push(log);
   if (!st.runs.includes(scn.run)) { st.runs.push(scn.run); if (st.runs.length > 200) st.runs.splice(0, st.runs.length - 200); }
@@ -224,7 +227,7 @@ function sceneSkip() {
   if (!scn?.model) return;
   const res = sceneJudge(scn.scene, sceneTurn(), scn.model, scn.ctx, 'type');
   res.ok?.set?.(scn.ctx, res.t);
-  sceneDone('model', res.ok?.say, '');
+  sceneDone('model', sceneSaid(res.ok?.say, scn.ctx), '');
 }
 function sceneHelp(kind) { if (!scn.help.includes(kind)) scn.help.push(kind); }
 function sceneHint() { sceneKeep(); sceneHelp('hint'); scn.face = 'think'; scn.clue = sceneVal(sceneTurn().clue, scn.ctx); scn.frame = scn.turn; sceneScreen(); }
@@ -459,7 +462,7 @@ parentReport = function (d = date()) {
   for (const run of runs) {
     const sc = sceneGet(run.scene);
     lines.push(sc.title + '（第 ' + run.visit + ' 次' + (run.done ? '' : '，沒有玩完') + '）');
-    for (const t of run.turns) lines.push('・' + (sc.turns[t.id] ? sceneVal(sc.turns[t.id].en, {visit: 1, order: [{id: 'choc', count: 1}]}).split(/(?<=[.!]) /).at(-1) : t.id) + ' → ' + (t.said.join(' ／ ') || '（跳過）') + '｜' + (name[t.result] || t.result) +
+    for (const t of run.turns) lines.push('・' + (t.q ? t.q : sc.turns[t.id] ? sceneVal(sc.turns[t.id].en, {visit: 1, order: [{id: 'choc', count: 1}]}).split(/(?<=[.!]) /).at(-1) : t.id) + ' → ' + (t.said.join(' ／ ') || '（跳過）') + '｜' + (name[t.result] || t.result) +
       (t.fix ? '（' + t.fix + '）' : '') + (t.help.length ? '｜' + t.help.map(h => help[h] || h).join('、') : '') + (t.input === 'voice' ? '｜用說的' : '') +
       (t.us?.natural ? '｜說法很口語' : t.us ? '｜教了：' + t.us.en + ({voice: '（跟著說了）', type: '（跟著打了）', try: '（試過，沒完全一樣）'}[t.us.repeat] || '（沒有跟著說）') : ''));
   }
