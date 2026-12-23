@@ -202,7 +202,8 @@ const stEnKind = a => a?.strengthen?.kind === 'w' ? 'w' : 'g'; // 12/23 以前�
 function stEnKey(kind = 'g') { return 'strengthen:' + date() + (kind === 'w' ? ':enw' : ':en'); }
 function stEnOpen(kind = 'g') { const key = stEnKey(kind); return S.active?.activityKey === key ? S.active : progressStore()[key] || null; }
 // 單元1「介系詞與交通」的 4 題其實考所有格和主詞動詞一致，解說卻講介系詞，強化挑戰先不出（之後修正題目再放回）。
-function stEnSkip(q) { return String(q.unit) === '1' && q.point === '介系詞與交通'; }
+// 停出的單元（practice-pool.js 的 EN_PAUSED_UNITS，目前是單元 35）也不出。
+function stEnSkip(q) { return String(q.unit) === '1' && q.point === '介系詞與交通' || enPausedGrammar(q); }
 function stEnPlan() {
   const base = focusGrammarPool;
   focusGrammarPool = () => base().filter(q => !stEnSkip(q));
@@ -268,7 +269,7 @@ function stEnGrammarBank() {
     const ex = exam.get(q[4]);
     if (ex) return {key: ex.it.q, point: ex.point, make: () => efQuestion(ex.it, {topic: ex.point, family: ex.family})};
     const it = items.get(q[8]?.pool?.poolItemId) || items.get(q[4]) || items.get(q[0]);
-    if (it) return {key: it.stem || it.itemId, point: it.concept, make: () => { const x = poolGrammarQuestion(it, pool, 'focus'); x[1] = shuffled(x[1]); return x; }};
+    if (it && !enPausedGrammar(it)) return {key: it.stem || it.itemId, point: it.concept, make: () => { const x = poolGrammarQuestion(it, pool, 'focus'); x[1] = shuffled(x[1]); return x; }};
     return null;
   }};
 }
@@ -304,7 +305,7 @@ function stEnGrammarQuestions(events = stEnFirsts()) {
 
 // 單字：照當時答錯的考法再考一次；聽力錯的改考英翻中；最新單元的新字一律拼字。
 function stEnWordQuestions(events = stEnFirsts()) {
-  const today = date(), words = new Map(focusWordPool().map(w => [wordKey(w[0]), w])), newest = new Set(libraryWords('new').map(w => wordKey(w[0])));
+  const today = date(), words = new Map(focusWordPool().map(w => [wordKey(w[0]), w])), newest = new Set(libraryWords('new').map(w => wordKey(w[0]))), paused = enPausedWords();
   try { for (const it of S.practicePool?.english?.words || []) if (it.word && it.meaning && !words.has(wordKey(it.word))) words.set(wordKey(it.word), [it.word, it.meaning]); }
   catch (error) { console.warn('強化挑戰：讀單字題目池失敗', error); }
   const examples = wordClozeExamples(), distract = libraryWords('existing');
@@ -315,7 +316,7 @@ function stEnWordQuestions(events = stEnFirsts()) {
     const m = e.mode === 'listen' ? 'en' : e.mode;
     return m === 'cloze' && !examples.has(key) ? 'zh' : ['en', 'zh', 'cloze', 'spell'].includes(m) ? m : 'en';
   };
-  const mine = events.filter(e => e.kind === 'w' && e.q[4]), doneToday = new Set(mine.filter(e => e.day === today).map(e => wordKey(e.q[4])));
+  const mine = events.filter(e => e.kind === 'w' && e.q[4] && !paused.has(wordKey(e.q[4]))), doneToday = new Set(mine.filter(e => e.day === today).map(e => wordKey(e.q[4])));
   const {pending} = stEnPending(mine, e => wordKey(e.q[4]) + '|' + modeOf(e));
   const wrong = [], other = [], used = new Set();
   // 之後用別種考法答對過的排後面，還完全沒答對回來的先出。
@@ -333,7 +334,7 @@ function stEnWordQuestions(events = stEnFirsts()) {
     if (wrong.length >= ST_SIZE) break;
   }
   // 其餘是到期該複習的字，不出新單元的字。
-  const rest = distract.filter(w => { const k = wordKey(w[0]); return !used.has(k) && !doneToday.has(k) && !newest.has(k); });
+  const rest = distract.filter(w => { const k = wordKey(w[0]); return !used.has(k) && !doneToday.has(k) && !newest.has(k) && !paused.has(k); });
   for (const c of selectVocabulary(rest, ST_SIZE - Math.min(ST_EN_WRONG, wrong.length), 'existing')) {
     const x = vocabularyQuestion(c, distract);
     if (x) { x[6] = 'existing'; other.push(x); }
