@@ -1,7 +1,8 @@
 // 新單元獨立練習（家長 12/16 選擇「兩邊都出」）：每天的混合練習照舊，英文首頁另外一格「📗 新單元」，
 // 文法、單字各自一回 10 題，只出最新上課單元。做完可以再練一回；不算進「完成每天的練習」，也不另給獎勵。
+// 家長 12/23「取消單元35」：首頁不再放這一格（UF_HOME = false）；程式留著，讓以前的作答、獎勵和存檔照樣讀得到，答錯的題由 💪 強化挑戰回測。
 // 新單字一律拼字（孩子要求，家長 12/13），沿用 selectVocabulary／vocabularyQuestion 的規則。不含作答資料。
-const UF_SIZE = 10;
+const UF_SIZE = 10, UF_HOME = false;
 function ufKey(kind) {
   const prefix = 'unitfocus:' + date() + ':' + kind + ':';
   const done = S.sessions.filter(s => String(s.activityKey || '').startsWith(prefix)).length;
@@ -81,13 +82,15 @@ function ufPanel() {
 // 放在「今天的英文冒險」那一格後面。
 const ufBeforeEnglishHub = focusedEnglishHub;
 focusedEnglishHub = function (...args) {
-  const html = ufBeforeEnglishHub(...args), panel = ufPanel();
+  const html = ufBeforeEnglishHub(...args);
+  if (!UF_HOME) return html;
+  const panel = ufPanel();
   const i = html.indexOf('</section>');
   return i < 0 ? html + panel : html.slice(0, i + 10) + panel + html.slice(i + 10);
 };
 
-// 單字選擇題：每個英文選項旁邊加 🔊（家長 12/16）。只在單字練習（每天的單字、新單元單字）出現，按了只唸、不算作答。
-const ufWordRound = a => a && (a.task === 'words' || a.unitFocus?.kind === 'w');
+// 單字選擇題：每個英文選項旁邊加 🔊（家長 12/16）。只在單字練習（每天的單字、新單元單字、強化挑戰的單字弱點）出現，按了只唸、不算作答。
+const ufWordRound = a => a && (a.task === 'words' || a.unitFocus?.kind === 'w' || a.strengthen?.kind === 'w');
 const ufBeforeQuest = quest;
 quest = function (...args) {
   const out = ufBeforeQuest.apply(this, args);

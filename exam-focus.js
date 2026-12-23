@@ -2,7 +2,9 @@
 // 考試題型加強（家長 12/17「開始」）：英文首頁另外一格「📝 考試題型」，兩項各自一回：
 //   生活閱讀：2 份生活文件（每份 3 題）＋ 2 題報時＝8 題；時態：完成式／過去式看時間詞 10 題。
 // 選題：以前第一次答錯、今天以前的先回測，再出沒做過的，最後才出最久以前做過的。做完可以再練一回。
+// 家長 12/23「取消考試題型」：首頁不再放這一格（EF_HOME = false）；程式和題庫留著，讓以前的作答照樣讀得到，時態與動詞形式答錯的題由 💪 強化挑戰回測。
 // 跟「📗 新單元」一樣，不算進「完成每天的練習」，也不另給獎勵。題目都是自編，不含作答資料。
+const EF_HOME = false;
 const EF_ITEMS = {life: {name: '生活閱讀', size: 8, docs: 2, clock: 2}, tense: {name: '時態：完成式／過去式', size: 10}, form: {name: '動詞形式與片語', size: 10}};
 // form（家長 12/18）：spend／cost／take、介系詞後接 V-ing、if 子句、被動、祈使句、常考片語，題目在 EXAM_FORM。
 function efPrefix(kind) { return 'examfocus:' + date() + ':' + kind + ':'; }
@@ -131,7 +133,9 @@ function efPanel() {
 // 放在「📗 新單元」那一格後面。
 const efBeforeEnglishHub = focusedEnglishHub;
 focusedEnglishHub = function (...args) {
-  const html = efBeforeEnglishHub(...args), panel = efPanel();
+  const html = efBeforeEnglishHub(...args);
+  if (!EF_HOME) return html;
+  const panel = efPanel();
   const mark = 'aria-label="新單元練習"', at = html.indexOf(mark);
   const end = at < 0 ? -1 : html.indexOf('</section>', at);
   if (end >= 0) return html.slice(0, end + 10) + panel + html.slice(end + 10);

@@ -433,7 +433,7 @@ render = function () {
   document.head.appendChild(s);
 })();
 
-// ---- 首頁：英文那一頁的「情境對話」一格（不算進每日完成、不給獎勵）
+// ---- 首頁：英文那一頁的「情境對話」一格，放最下面（家長 12/23；不算進每日完成、不給獎勵）
 function scenePanel() {
   const today = sceneStore().runs.filter(r => r.done && r.day === poolDay(missionDate())).length;
   return '<section class="panel focus-daily" aria-label="情境對話"><div class="focus-task-grid"><h2 class="uf-title">💬 情境對話</h2>' +
@@ -445,10 +445,6 @@ focusedEnglishHub = function (...args) {
   const html = sceneBeforeEnglishHub(...args);
   let panel;
   try { panel = scenePanel(); } catch (error) { console.warn('情境對話卡片失敗', error); return html; }
-  for (const mark of ['aria-label="考試題型練習"', 'aria-label="新單元練習"', '</section>']) {
-    const at = html.indexOf(mark), end = at < 0 ? -1 : html.indexOf('</section>', at);
-    if (end >= 0) return html.slice(0, end + 10) + panel + html.slice(end + 10);
-  }
   return html + panel;
 };
 
