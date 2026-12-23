@@ -1,7 +1,8 @@
 'use strict';
 // 💪 強化挑戰（家長 12/14 決定）：國文、英文首頁各一格，專練最需要加強的一類。
 // 國文：從定位測驗「先教／還要練」的類別，加上最近 7 天答錯最多的類別，挑出今天最弱的一類，出 10 題（上次答錯的先出）。
-// 英文：用文法考點證據（focus-drill.js），錯題待回測、待驗證的考點先出，10 題。
+// 英文（家長 12/23 改）：分「文法弱點」「單字弱點」兩回，各 10 題，用以前真的答錯、還沒在之後的日子答對的題目回測，每 3 題 2 題錯題；
+// 其餘是同考點換句（文法）或到期該複習的字（單字）。和文法卡放在首頁同一格，結果記進作答紀錄、家長管理和每晚分析。
 // 做之前給一句提示，做完（含訂正）給一句鼓勵和這回的首答成績；每回 10 寶石＋10 金幣，每科每天最多 2 回有獎勵。
 // 國文另有「長篇挑戰」（家長 12/16）：國中程度的長文（〈荷塘月色〉〈敬業與樂業〉…）一篇 6 題，獎勵和次數跟一般強化挑戰共用。
 // 不算進「完成每天的練習」；作答照常記成證據（國文記在國文 runs，cn40Scope = 'strengthen'；英文記在 S.sessions）。
@@ -194,9 +195,12 @@ cnQuiz = function () {
   if (tip && r.pos === 0 && !r.feedback && quest?.firstElementChild) quest.firstElementChild.insertAdjacentHTML('afterend', '<aside class="feedback st-tip">💡 ' + E(tip) + '</aside>');
 };
 
-// ---- 英文：文法弱點考點 10 題
-function stEnKey() { return 'strengthen:' + date() + ':en'; }
-function stEnOpen() { return S.active?.activityKey === stEnKey() ? S.active : progressStore()[stEnKey()] || null; }
+// ---- 英文：文法弱點、單字弱點各 10 題（家長 12/23：「強化挑戰內容規劃文法弱點跟單字弱點，弱點用錯題來回測，計入練習分析」）
+const ST_EN_NAMES = {g: '文法弱點', w: '單字弱點'}, ST_EN_LABELS = {g: '文法', w: '單字'};
+const ST_EN_WRONG = 7, ST_EN_PER_POINT = 3;
+const stEnKind = a => a?.strengthen?.kind === 'w' ? 'w' : 'g'; // 12/23 以前的舊回合沒有 kind，都是文法
+function stEnKey(kind = 'g') { return 'strengthen:' + date() + (kind === 'w' ? ':enw' : ':en'); }
+function stEnOpen(kind = 'g') { const key = stEnKey(kind); return S.active?.activityKey === key ? S.active : progressStore()[key] || null; }
 // 單元1「介系詞與交通」的 4 題其實考所有格和主詞動詞一致，解說卻講介系詞，強化挑戰先不出（之後修正題目再放回）。
 function stEnSkip(q) { return String(q.unit) === '1' && q.point === '介系詞與交通'; }
 function stEnPlan() {
@@ -204,15 +208,148 @@ function stEnPlan() {
   focusGrammarPool = () => base().filter(q => !stEnSkip(q));
   try { return focusGrammarPlan(ST_SIZE, 5); } finally { focusGrammarPool = base; }
 }
-function stEnStart() {
-  const key = stEnKey();
+// 所有英文練習的第一次作答（每日、加碼、新單元、考試題型、強化挑戰…），依時間排。單字定位抽測和閱讀不算。
+function stEnFirsts() {
+  const out = [];
+  for (const a of allReportSessions()) {
+    if (a.zone === 2 || String(a.activityKey || '').startsWith('placement-vocab')) continue;
+    const qs = questions(a);
+    for (const row of a.rows || []) {
+      const q = qs[row.q];
+      if ((row.attempt ?? 1) !== 1 || typeof row.correct !== 'boolean' || !q?.[2] || q[5] === 'vocab-place' || q[5] === 'reading') continue;
+      const word = a.zone === 1 || ['en', 'zh', 'cloze', 'spell', 'listen', 'pp'].includes(q[5]);
+      out.push({q, kind: word ? 'w' : 'g', mode: q[5] || a.mode, day: localEventDate(row, a.date), time: String(row.time || a.date),
+        ok: row.correct && (row.help || 'none') === 'none' && !row.teachingExposure, wrong: !row.correct});
+    }
+  }
+  return out.sort((x, y) => x.time.localeCompare(y.time));
+}
+// 還沒答對回來的錯題：最後一次答錯之後，還沒有在「之後的另一天」不看提示、當天也沒先教過就答對。keyOf 回傳題目的身分，沒有就不算。
+function stEnPending(events, keyOf) {
+  const pending = new Map(), seen = new Map();
+  for (const e of events) {
+    const key = keyOf(e);
+    if (!key) continue;
+    seen.set(key, e);
+    const open = pending.get(key);
+    if (e.wrong) { pending.delete(key); pending.set(key, e); }
+    else if (e.ok && open && e.day > open.day) pending.delete(key);
+  }
+  return {pending, seen};
+}
+// 新舊日期交錯：最近錯的一題、最早錯的一題，輪流取。
+function stEnZigzag(list) {
+  const rest = list.slice().sort((a, b) => b.time.localeCompare(a.time)), out = [];
+  while (rest.length) { out.push(rest.shift()); if (rest.length) out.push(rest.pop()); }
+  return out;
+}
+// 錯題和其他題交錯：每 3 題 2 題錯題，哪一邊不夠就用另一邊補。
+function stEnMix(wrong, other) {
+  const w = wrong.slice(), o = other.slice(), out = [];
+  while (out.length < ST_SIZE && (w.length || o.length)) for (const from of [w, w, o]) {
+    const x = from.shift() || w.shift() || o.shift();
+    if (x && out.length < ST_SIZE) out.push(x);
+  }
+  return out;
+}
+
+// 文法：錯題一律用題庫現在的版本（題目或解說修正過就用新的），題庫裡找不到的舊題不出。
+function stEnGrammarBank() {
+  const index = focusGrammarIndex(), pool = S.practicePool, items = new Map(), exam = new Map();
+  try {
+    const retired = new Set(pool?.retired?.map(r => r.itemId) || []);
+    for (const it of pool?.english?.grammar || []) if (poolVerified(it) && !retired.has(it.itemId)) { items.set(it.itemId, it); if (it.stem) items.set(it.stem, it); }
+  } catch (error) { console.warn('強化挑戰：讀文法題目池失敗', error); }
+  if (typeof EXAM_TENSE !== 'undefined') for (const it of EXAM_TENSE) exam.set(it.id, {it, point: '完成式 vs 過去式', family: 'exam:tense'});
+  if (typeof EXAM_FORM !== 'undefined') for (const it of EXAM_FORM) exam.set(it.id, {it, point: '動詞形式與片語：' + it.t, family: 'exam:form:' + it.t});
+  return {index, find(q) {
+    const raw = index.byId.get(q[4]) || index.byStem.get(q[0]);
+    if (raw) return stEnSkip(raw) ? null : {key: raw.stem, point: raw.point, make: () => { const x = examQuestion(raw, 'focus'); x[1] = shuffled(x[1]); return x; }};
+    const ex = exam.get(q[4]);
+    if (ex) return {key: ex.it.q, point: ex.point, make: () => efQuestion(ex.it, {topic: ex.point, family: ex.family})};
+    const it = items.get(q[8]?.pool?.poolItemId) || items.get(q[4]) || items.get(q[0]);
+    if (it) return {key: it.stem || it.itemId, point: it.concept, make: () => { const x = poolGrammarQuestion(it, pool, 'focus'); x[1] = shuffled(x[1]); return x; }};
+    return null;
+  }};
+}
+function stEnGrammarQuestions(events = stEnFirsts()) {
+  const today = date(), bank = stEnGrammarBank(), found = new Map();
+  const find = q => { const k = (q[4] || '') + '\n' + q[0]; if (!found.has(k)) found.set(k, bank.find(q)); return found.get(k); };
+  const {pending, seen} = stEnPending(events.filter(e => e.kind === 'g'), e => find(e.q)?.key);
+  const build = (f, extra) => {
+    try { const x = f.make(); if (!x?.[1]?.includes(x[2])) return null; x[8] = {...x[8], point: f.point, ...extra}; return x; }
+    catch (error) { console.warn('強化挑戰：題目讀不到', f.key, error); return null; }
+  };
+  const used = new Set(), perPoint = new Map(), wrong = [], other = [];
+  for (const e of stEnZigzag([...pending.values()].filter(x => x.day < today && seen.get(find(x.q).key)?.day !== today))) {
+    const f = find(e.q), n = perPoint.get(f.point) || 0;
+    if (n >= ST_EN_PER_POINT) continue;
+    const x = build(f, {focusState: 'weak', retest: e.day});
+    if (!x) continue;
+    perPoint.set(f.point, n + 1); used.add(f.key); wrong.push(x);
+    if (wrong.length >= ST_SIZE) break;
+  }
+  // 同考點換句：先出沒做過的，再出最久沒做的；每個考點一題。
+  for (const point of new Set(wrong.slice(0, ST_EN_WRONG).map(q => q[8].point))) {
+    const raw = bank.index.pool.filter(q => q.point === point && !stEnSkip(q) && !used.has(q.stem) && !pending.has(q.stem) && seen.get(q.stem)?.day !== today)
+      .sort((a, b) => String(seen.get(a.stem)?.time || '').localeCompare(String(seen.get(b.stem)?.time || '')) || Math.random() - .5)[0];
+    const x = raw && build(bank.find(['', , , , raw.id]) || {}, {focusState: 'variant'});
+    if (x) { used.add(raw.stem); other.push(x); }
+  }
+  // 還不夠 10 題，才用原本的考點排程補。
+  if (wrong.length + other.length < ST_SIZE || other.length < ST_SIZE - ST_EN_WRONG)
+    for (const x of stEnPlan().qs) if (!used.has(x[0])) { used.add(x[0]); other.push(x); }
+  return stEnMix(wrong, other);
+}
+
+// 單字：照當時答錯的考法再考一次；聽力錯的改考英翻中；最新單元的新字一律拼字。
+function stEnWordQuestions(events = stEnFirsts()) {
+  const today = date(), words = new Map(focusWordPool().map(w => [wordKey(w[0]), w])), newest = new Set(libraryWords('new').map(w => wordKey(w[0])));
+  try { for (const it of S.practicePool?.english?.words || []) if (it.word && it.meaning && !words.has(wordKey(it.word))) words.set(wordKey(it.word), [it.word, it.meaning]); }
+  catch (error) { console.warn('強化挑戰：讀單字題目池失敗', error); }
+  const examples = wordClozeExamples(), distract = libraryWords('existing');
+  const modeOf = e => {
+    if (e.mode === PP_MODE) return PP_MODE;
+    const key = wordKey(e.q[4]);
+    if (newest.has(key)) return 'spell';
+    const m = e.mode === 'listen' ? 'en' : e.mode;
+    return m === 'cloze' && !examples.has(key) ? 'zh' : ['en', 'zh', 'cloze', 'spell'].includes(m) ? m : 'en';
+  };
+  const mine = events.filter(e => e.kind === 'w' && e.q[4]), doneToday = new Set(mine.filter(e => e.day === today).map(e => wordKey(e.q[4])));
+  const {pending} = stEnPending(mine, e => wordKey(e.q[4]) + '|' + modeOf(e));
+  const wrong = [], other = [], used = new Set();
+  // 之後用別種考法答對過的排後面，還完全沒答對回來的先出。
+  const later = e => mine.some(x => x.ok && x.day > e.day && wordKey(x.q[4]) === wordKey(e.q[4]));
+  const open = [...pending.values()].filter(e => e.day < today && !doneToday.has(wordKey(e.q[4])));
+  for (const e of [...stEnZigzag(open.filter(x => !later(x))), ...stEnZigzag(open.filter(later))]) {
+    const key = wordKey(e.q[4]), mode = modeOf(e);
+    if (used.has(key)) continue;
+    const row = mode === PP_MODE ? ppRowOf(e.q[4]) : null, w = words.get(key);
+    const x = row ? ppQuestion(row) : w && vocabularyQuestion({w, mode}, distract);
+    if (!x) continue;
+    x[6] = newest.has(key) ? 'new' : 'existing';
+    x[8] = {...x[8], retest: e.day};
+    used.add(key); wrong.push(x);
+    if (wrong.length >= ST_SIZE) break;
+  }
+  // 其餘是到期該複習的字，不出新單元的字。
+  const rest = distract.filter(w => { const k = wordKey(w[0]); return !used.has(k) && !doneToday.has(k) && !newest.has(k); });
+  for (const c of selectVocabulary(rest, ST_SIZE - Math.min(ST_EN_WRONG, wrong.length), 'existing')) {
+    const x = vocabularyQuestion(c, distract);
+    if (x) { x[6] = 'existing'; other.push(x); }
+  }
+  return stEnMix(wrong, other);
+}
+
+function stEnStart(kind = 'g') {
+  const key = stEnKey(kind);
   switchStudy(key, () => {
-    const {qs} = stEnPlan();
-    if (qs.length < 5) { note('今天需要加強的文法都練過了，明天再來挑戰！'); return; }
-    const points = [...new Set(qs.map(q => q[8].point))];
-    S.active = {id: crypto.randomUUID(), date: date(), started: new Date().toISOString(), zone: 0, pos: 0, rows: [], hint: false,
-      revealed: false, waiting: false, questionSet: qs, activityKey: key, strengthen: {subject: 'english', points},
-      lessonTitle: '💪 強化挑戰｜文法'};
+    const qs = kind === 'w' ? stEnWordQuestions() : stEnGrammarQuestions();
+    if (qs.length < 5) { note('今天需要加強的' + ST_EN_LABELS[kind] + '都練過了，明天再來挑戰！'); return; }
+    const points = [...new Set(qs.map(q => kind === 'w' ? q[4] : q[8]?.point).filter(Boolean))];
+    S.active = {id: crypto.randomUUID(), date: date(), started: new Date().toISOString(), zone: kind === 'w' ? 1 : 0, pos: 0, rows: [], hint: false,
+      revealed: false, waiting: false, questionSet: qs, activityKey: key, strengthen: {subject: 'english', kind, points},
+      ...(kind === 'w' ? {pool: 'focus', mode: 'mixed'} : {}), lessonTitle: '💪 強化挑戰｜' + ST_EN_NAMES[kind]};
     page('quest');
   });
 }
@@ -220,33 +357,84 @@ const stBeforeFinish = finish;
 finish = function (complete) {
   const a = S.active;
   if (a?.strengthen?.subject !== 'english') { stBeforeFinish(complete); return; }
-  const qs = questions(a), done = !!complete && qs.every((_, i) => a.rows.findLast(r => r.q === i)?.correct === true);
+  const kind = stEnKind(a), qs = questions(a), done = !!complete && qs.every((_, i) => a.rows.findLast(r => r.q === i)?.correct === true);
   a.complete = done; a.ended = new Date().toISOString(); a.finishedDate = date(); a.video = '依家長設定不提供短片'; a.reward = 0;
   let rewarded = false;
   if (done) rewarded = stGrant('english', a.id, (a.strengthen.points || []).join('、'));
-  const right = qs.filter((_, i) => a.rows.find(r => r.q === i && (r.attempt || 1) === 1)?.correct === true).length;
-  a.strengthen = {...a.strengthen, right, rewarded};
+  const first = i => a.rows.find(r => r.q === i && (r.attempt || 1) === 1)?.correct === true;
+  a.strengthen = {...a.strengthen, right: qs.filter((_, i) => first(i)).length, rewarded};
   if (rewarded) a.extraReward = {gems: ST_GEMS, coins: ST_COINS};
   delete progressStore()[studyKey(a)];
   S.sessions = S.sessions.filter(s => s.id !== a.id); S.sessions.push(a); selected = a.id; S.active = null;
   page('result');
-  if (done) note('💪 ' + stCheer('文法', right, qs.length, rewarded));
+  if (done) note('💪 ' + stCheer(ST_EN_LABELS[kind], a.strengthen.right, qs.length, rewarded));
 };
 const stBeforeQuest = quest;
 quest = function () {
   stBeforeQuest();
   const a = S.active;
   if (a?.strengthen?.subject !== 'english' || a.pos !== 0 || a.rows.length) return;
-  $('#app').insertAdjacentHTML('afterbegin', '<aside class="feedback st-tip">💪 強化挑戰：練你最近容易錯的文法。💡 先圈出句子裡的關鍵字（時間、主詞、連接詞），再套公式。</aside>');
+  $('#app').insertAdjacentHTML('afterbegin', '<aside class="feedback st-tip">💪 強化挑戰：' + (stEnKind(a) === 'w' ? '以前錯過的單字再練一次。💡 先想這個字在句子裡的意思，再選或再拼。'
+    : '以前錯過的文法再練一次。💡 先圈出句子裡的關鍵字（時間、主詞、連接詞），再套公式。') + '</aside>');
 };
 const stBeforeResult = result;
 result = function () {
   stBeforeResult();
   const a = S.sessions.find(s => s.id === selected);
   if (a?.strengthen?.subject !== 'english' || !a.complete) return;
+  const {again, fixed} = stEnTally([a]);
   $('#app').insertAdjacentHTML('afterbegin', '<section class="panel"><h2>💪 強化挑戰完成</h2><p>' +
-    E(stCheer('文法', a.strengthen.right || 0, questions(a).length, a.strengthen.rewarded)) + '</p></section>');
+    E(stCheer(ST_EN_LABELS[stEnKind(a)], a.strengthen.right || 0, questions(a).length, a.strengthen.rewarded)) + '</p>' +
+    (again ? '<p>以前錯過的 ' + again + ' 題，這次答對 ' + fixed + ' 題。</p>' : '') + '</section>');
 };
+
+// ---- 強化挑戰的分析（家長管理頁和每晚分析共用）：第一次作答題數、答對數、其中幾題是錯題回測、答對回來幾題。
+function stEnTally(sessions, day = null) {
+  const t = {n: 0, right: 0, again: 0, fixed: 0, still: []};
+  for (const a of sessions) {
+    const qs = questions(a);
+    for (const row of a.rows || []) {
+      if ((row.attempt ?? 1) !== 1 || typeof row.correct !== 'boolean' || (day && localEventDate(row, a.date) !== day)) continue;
+      const q = qs[row.q], ok = row.correct;
+      t.n++; if (ok) t.right++;
+      if (q?.[8]?.retest) { t.again++; if (ok) t.fixed++; else t.still.push(stEnKind(a) === 'w' ? q[4] : q[8].point); }
+    }
+  }
+  return t;
+}
+function stEnReport(day) {
+  const list = allReportSessions().filter(a => a.strengthen?.subject === 'english');
+  return {g: stEnTally(list.filter(a => stEnKind(a) === 'g'), day), w: stEnTally(list.filter(a => stEnKind(a) === 'w'), day)};
+}
+// 家長管理：每日練習下面一張「英文強化挑戰」表（最近 14 天有做的日子）。
+function stEnParentTable() {
+  const days = [...new Set(allReportSessions().filter(a => a.strengthen?.subject === 'english')
+    .flatMap(a => (a.rows || []).map(row => localEventDate(row, a.date))))].filter(d => d > stDaysAgo(date(), 14)).sort().reverse();
+  if (!days.length) return '';
+  const cell = t => t.n ? t.right + '/' + t.n : '—', back = t => t.again ? t.fixed + '/' + t.again : '—';
+  return '<section class="panel"><h2>💪 英文強化挑戰</h2><p class="muted">第一次就答對的題數；「錯題答對」是以前錯過、這次答對回來的題數。</p>' +
+    '<div style="overflow-x:auto"><table><tr><th>日期</th><th>文法</th><th>錯題答對</th><th>單字</th><th>錯題答對</th></tr>' +
+    days.map(d => { const r = stEnReport(d); return '<tr><td>' + E(d) + '</td><td>' + cell(r.g) + '</td><td>' + back(r.g) + '</td><td>' + cell(r.w) + '</td><td>' + back(r.w) + '</td></tr>'; }).join('') +
+    '</table></div></section>';
+}
+const stBeforeDailyTable = soloDailyTable;
+soloDailyTable = function () {
+  const html = stBeforeDailyTable();
+  try { return html + stEnParentTable(); } catch (error) { console.warn('強化挑戰分析表失敗', error); return html; }
+};
+
+// 首頁：強化挑戰兩回和文法卡放同一格（家長 12/23）。
+function stEnPanel(left) {
+  const row = kind => {
+    const open = !!stEnOpen(kind);
+    return '<article class="focus-task" data-task-state="' + (open ? 'current' : 'waiting') + '"><div class="focus-task-info"><div class="focus-task-title"><h2>' +
+      E(ST_EN_NAMES[kind]) + '</h2></div><p class="focus-quiet">' + ST_SIZE + '題</p></div><div class="focus-task-actions">' +
+      focusButton(open ? '繼續' : '開始挑戰', "stEnStart('" + kind + "')") + '</div></article>';
+  };
+  return '<section class="panel focus-daily" aria-label="強化挑戰"><div class="focus-task-grid"><h2 class="uf-title">💪 強化挑戰</h2>' +
+    '<p class="focus-quiet uf-title">' + (left ? '每完成一回：' + ST_GEMS + '寶石＋' + ST_COINS + '金幣（今天還有 ' + left + ' 回）' : '今天的獎勵領完了，想練還可以做') + '</p>' +
+    row('g') + row('w') + (typeof grammarCardHomeRow === 'function' ? grammarCardHomeRow() : '') + '</div></section>';
+}
 
 // ---- 首頁卡片
 // 國文卡片下面多一列「長篇挑戰」：國中程度的長文，一篇 6 題，和上面共用每天 2 回的獎勵。
@@ -270,11 +458,7 @@ function stPanel(subject) {
       open = !!r;
       title = ST_CN_LABELS[r?.strengthen?.cat || stCnWeakest().cat];
       action = 'stCnStart()';
-    } else {
-      open = !!stEnOpen();
-      title = '文法弱點';
-      action = 'stEnStart()';
-    }
+    } else return stEnPanel(left);
     const line = '今天練：' + title + '（' + ST_SIZE + '題）　' + (left ? '完成得 ' + ST_GEMS + '寶石＋' + ST_COINS + '金幣（今天還有 ' + left + ' 回）' : '今天的獎勵領完了，想練還可以做');
     return '<section class="panel focus-daily" aria-label="強化挑戰"><div class="focus-task-grid"><article class="focus-task" data-task-state="' +
       (open ? 'current' : 'waiting') + '"><div class="focus-task-info"><div class="focus-task-title"><h2>💪 強化挑戰</h2></div>' +
