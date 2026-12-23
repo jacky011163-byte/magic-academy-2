@@ -51,7 +51,7 @@ function sceneSpell(scene, turn, t) {
   return {text: out, notes};
 }
 function sceneHit(re, t, ctx) { return typeof re === 'function' ? re(t, ctx) : re.exec(t); }
-function sceneSaid(say, ctx) { return say && {en: sceneVal(say.en, ctx), zh: sceneVal(say.zh, ctx)}; }
+function sceneSaid(say, ctx) { return say && {en: sceneVal(say.en, ctx), zh: sceneVal(say.zh, ctx), care: !!sceneVal(say.care, ctx)}; }
 // 結果 kind：ok 說得通｜fix 確定要改｜ask 她反問，店員回答後再問｜zh 有中文｜open 網站不確定｜unclear 沒聽懂｜empty 沒寫
 function sceneJudge(scene, turn, text, ctx, input) {
   const zh = [...new Set(String(text).match(/[\u3400-\u9fff\uf900-\ufaff]+/g) || [])];
@@ -197,7 +197,8 @@ function sceneDone(result, react, good, heard) {
   if (result === 'ok' && !scn.help.length) delete st.review[id];
   else if (result === 'fixed' || result === 'model' || (result === 'ok' && scn.help.includes('hint'))) st.review[id] = {day: scn.run.day, fix: scn.fix?.label || ''};
   scn.good = [good, us?.natural ? us.zh : ''].filter(Boolean).join('　');
-  scn.face = 'happy';
+  scn.care = !!react?.care;                                   // 她說了難過的事，露娜不笑
+  scn.face = scn.care ? 'think' : 'happy';
   const next = scn.scene.next(id, scn.ctx, scn.pending);
   if (us && !us.natural) {
     const say = react || scn.scene.coachReact, lead = scn.scene.coach;
@@ -210,11 +211,11 @@ function sceneDone(result, react, good, heard) {
   sceneGo(next, react);
 }
 function sceneGo(next, react) {
-  scn.face = 'happy';
+  scn.face = scn.care ? 'think' : 'happy';
   if (next) sceneAsk(next, react);
   else {
     const end = scn.scene.end;
-    Object.assign(scn, {end: true, face: 'happy', zh: false, line: {en: [react?.en, end.en].filter(Boolean).join(' '), zh: [react?.zh, end.zh].filter(Boolean).join('')}});
+    Object.assign(scn, {end: true, face: scn.care ? 'hello' : 'happy', zh: false, line: {en: [react?.en, end.en].filter(Boolean).join(' '), zh: [react?.zh, end.zh].filter(Boolean).join('')}});
     scn.run.done = true;
     scn.run.ended = new Date().toISOString();
   }

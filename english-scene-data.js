@@ -139,8 +139,10 @@ const cafeWeekOf = t => {
   // 有去玩就算開心，寫功課或睡飽只是順便提到。
   return ['work', 'home'].includes(id) && !/\bstayed\b/.test(x) && /\b(?:went to|played|swam|movies?|party|visited|hung out)\b/.test(x) ? 'fun' : id;
 };
-const cafeEverySay = (map, rest) => ({en: ctx => (map[ctx.every] || rest)[0], zh: ctx => (map[ctx.every] || rest)[1]});
-const cafeWeek = {set: (ctx, t) => { ctx.week = cafeWeekOf(t); }, say: Object.fromEntries(['en', 'zh'].map(k => [k, ctx => CAFE_WEEK.find(([id]) => id === (ctx.week || 'fun'))[2][k]]))};
+const CAFE_NOT_EVERY = {better: ['I hope you feel better soon.', '希望你快點好起來。'], rest: ["Try to rest a little this weekend.", '這個週末試著休息一下。'], home: ["It's fun to go out, too.", '出去走走也很好玩。']};
+const cafeEverySay = (map, rest) => ({care: ctx => map === CAFE_NOT_EVERY && ctx.every === 'better', en: ctx => (map[ctx.every] || rest)[0], zh: ctx => (map[ctx.every] || rest)[1]});
+const cafeWeek = {set: (ctx, t) => { ctx.week = cafeWeekOf(t); }, say: {care: ctx => ['loss', 'ill', 'bad'].includes(ctx.week),
+  ...Object.fromEntries(['en', 'zh'].map(k => [k, ctx => CAFE_WEEK.find(([id]) => id === (ctx.week || 'fun'))[2][k]]))}};
 
 // ---- 美國人會這樣說（點餐用的共用規則）
 const scenePlease = t => /\bplease\b|\bthanks?\b/.test(t);
@@ -673,7 +675,7 @@ const SCENES = [{
         {id: 'am-verb', re: /\bi am (?:do|practice|play|read|go)\b/, clue: '兩個動詞擠在一起了，拿掉 am。', label: '一句話只留一個動詞'}
       ],
       ok: [
-        {re: /^(?:no|nope|not|sometimes|never)\b|\bdo not\b|\bnot every\b|\bsometimes\b|\bonly\b/, say: cafeEverySay({better: ['I hope you feel better soon.', '希望你快點好起來。'], rest: ["Try to rest a little this weekend.", '這個週末試著休息一下。'], home: ["It's fun to go out, too.", '出去走走也很好玩。']}, ["That's okay. Rest is good, too.", '沒關係，休息也很好。'])},
+        {re: /^(?:no|nope|not|sometimes|never)\b|\bdo not\b|\bnot every\b|\bsometimes\b|\bonly\b/, say: cafeEverySay(CAFE_NOT_EVERY, ["That's okay. Rest is good, too.", '沒關係，休息也很好。'])},
         {re: (t, ctx) => ctx.every === 'better' && /\b(?:better|fine|ok|okay|good|great|well)\b/.test(t), say: {en: "I'm glad to hear that!", zh: '聽你這樣說，我很高興！'}},
         {re: /^(?:yes|yeah|yep|sure|of course|almost)\b|\bi do\b|\bevery\b|\b(?:usually|often|always)\b/, say: cafeEverySay({better: ["I'm glad to hear that!", '聽你這樣說，我很高興！'], rest: ['Great! Rest is important.', '太好了！休息很重要。'], home: ['Home is a nice place to rest.', '家是休息的好地方。'], weekend: ['Great! Have a nice weekend!', '太棒了！祝你週末愉快！']}, ['Great! Every little bit helps.', '太棒了！每一點點都有幫助。'])}
       ],
