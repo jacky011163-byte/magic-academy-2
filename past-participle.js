@@ -49,10 +49,12 @@ poolMakeSnapshot = function (key, day, ...rest) {
     for (const k of [...takenToday]) if (answered.has(k)) takenToday.delete(k);
     const picks = ppPick(round.day, !!round.retestDay, takenToday);
     if (!picks.length) return round;
-    // 換掉的順序：舊字複習題 → 英檢中級字；補習班新單字和錯題優先的題一律保留。都不夠才加在最後。
-    const open = i => round.words[i]?.[5] !== PP_MODE && round.words[i]?.[8]?.reason !== '錯題優先';
+    // 換掉的順序：舊單元複習題（錯題優先的排後面）→ 英檢中級字；補習班新單字一律保留。都不夠才加在最後。
+    // 舊單元字先讓位，是為了保住每天固定留給英檢中級字的複習位置（家長 12/23）。
+    const open = i => round.words[i]?.[5] !== PP_MODE, wrong = i => round.words[i]?.[8]?.reason === '錯題優先';
+    const old = i => open(i) && round.words[i]?.[6] === 'existing' && !round.words[i]?.[8]?.gept;
     const idx = round.words.map((q, i) => i).reverse();
-    const slots = [...idx.filter(i => open(i) && round.words[i]?.[6] === 'existing' && !round.words[i]?.[8]?.gept),
+    const slots = [...idx.filter(i => old(i) && !wrong(i)), ...idx.filter(i => old(i) && wrong(i)),
       ...idx.filter(i => open(i) && round.words[i]?.[8]?.gept)];
     picks.forEach((row, n) => {
       const q = ppQuestion(row);

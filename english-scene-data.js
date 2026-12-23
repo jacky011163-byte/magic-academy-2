@@ -120,9 +120,27 @@ const CAFE_ASKS = [
 const CAFE_OFFMENU = {re: t => !cafeRead(t).length && /\b(?:would like|can i (?:have|get)|could i (?:have|get)|may i have|i want|i will (?:have|take)|give me)\b(?: to (?:have|drink|eat|order|get|try))?(?: (?:a|an|some|the|one|two))* (?!to$|please$|a$|an$|some$)[a-z]+/.test(t),
   en: "Sorry, we don't have that today. Please look at the menu.", zh: '抱歉，今天沒有賣。請看看菜單。'};
 
-// 週末不開心或沒做什麼：不說「聽起來很好玩」後面還追問「每個週末都這樣嗎」。
-const CAFE_DULL = new RegExp('\\b(?:not|sick|ill|hospital|doctor|funeral|died|sad|tired|busy|tests?|exams?|homework|studied|cleaned|lost|cried|hurt|' + SCENE_BAD + ')\\b');
-const cafeDull = (ctx, t) => { ctx.dull = CAFE_DULL.test(t); };
+// 週末過得怎樣：露娜的回應和追問都要接得上（生病不說「聽起來很好玩」，在家休息就問是不是常在家）。
+const CAFE_WEEK = [
+  ['loss', /\b(?:died|dead|die|funeral|passed away|hospital)\b|\b(?:my|his|her|our) (?:\w+ )?\w+ (?:was|got|felt|is|were) (?:so |very |really |a little )?(?:sick|ill|hurt)\b/, {en: "I'm sorry to hear that.", zh: '聽到這件事，我很難過。'}],
+  ['ill', /\b(?:was|were|felt|got|feel)(?: \w+)? (?:sick|ill|sad|scared|unhappy)\b|^(?:sick|ill|sad)\b|\b(?:cried|hurt|a (?:bad |terrible )?cold|fever|flu|headache|stomachache|toothache|cough|threw up|doctor|dentist)\b/, {en: "Oh no! I'm sorry to hear that.", zh: '天啊！真為你難過。'}],
+  ['bad', new RegExp('\\b(?:lost|boring|bored|' + SCENE_BAD + ')\\b'), {en: "Oh no! That's too bad.", zh: '天啊！真可惜。'}],
+  ['busy', /\b(?:tired|busy|tests?|exams?)\b/, {en: 'You need some rest, too.', zh: '你也需要休息一下。'}],
+  ['work', /\b(?:homework|studied|cleaned|helped|washed|practiced)\b/, {en: 'Good job! You worked hard.', zh: '做得好！你很努力。'}],
+  ['home', /^(?:nothing|not much)\b|\bdid not \w+|\b(?:slept|rested|relaxed)\b|\b(?:stayed|was|were|just) (?:at )?(?:my )?home\b|\bstayed (?:in|inside)\b/, {en: 'A quiet weekend is nice, too.', zh: '安靜的週末也很棒。'}],
+  ['fun', /./, {en: 'That sounds fun!', zh: '聽起來很好玩！'}]
+];
+const cafeWeekOf = t => {
+  const said = t.replace(/\b(?:was|were|is|am) not (?:so |very |too |really )?(?:bad|sick|ill|sad|tired|busy|scared|boring|bored)\b/g, '');
+  // 「沒做什麼」拿掉後看還說了什麼；什麼都沒剩就是安靜的週末。
+  const x = said.replace(/\b(?:i |we )?did not \w+(?: (?:to|my|the|a|any|at|much))*(?: \w+)?/g, '').trim();
+  if (x !== said.trim() && !new RegExp('\\b(?:' + SCENE_PASTS + '|was|were|\\w{2,}ed)\\b').test(x)) return 'home';
+  const id = CAFE_WEEK.find(([, re]) => re.test(x))?.[0] || 'fun';
+  // 有去玩就算開心，寫功課或睡飽只是順便提到。
+  return ['work', 'home'].includes(id) && !/\bstayed\b/.test(x) && /\b(?:went to|played|swam|movies?|party|visited|hung out)\b/.test(x) ? 'fun' : id;
+};
+const cafeEverySay = (map, rest) => ({en: ctx => (map[ctx.every] || rest)[0], zh: ctx => (map[ctx.every] || rest)[1]});
+const cafeWeek = {set: (ctx, t) => { ctx.week = cafeWeekOf(t); }, say: Object.fromEntries(['en', 'zh'].map(k => [k, ctx => CAFE_WEEK.find(([id]) => id === (ctx.week || 'fun'))[2][k]]))};
 
 // ---- 美國人會這樣說（點餐用的共用規則）
 const scenePlease = t => /\bplease\b|\bthanks?\b/.test(t);
@@ -201,8 +219,10 @@ const SCENES = [{
     if (['wait', 'seat', 'wrong', 'hot'].includes(turn)) return 'taste';
     if (turn === 'taste') return CAFE_CHATS.find(id => pending.some(p => (CAFE_CHAT_OF[p] || p) === id)) || CAFE_CHATS[(ctx.visit - 1) % CAFE_CHATS.length];
     if (turn === 'been') return ctx.went ? 'when' : 'nexttime';
-    if (turn === 'weekend' && ctx.dull) return 'nexttime';
-    if (['weekend', 'after', 'howlong'].includes(turn)) { ctx.every = turn; return 'every'; }
+    // 難過的事、看不懂的回答不追問「每個週末都這樣嗎」。
+    if (turn === 'weekend' && [undefined, 'loss', 'bad'].includes(ctx.week)) { ctx.change = ctx.week ? 'nice' : 'here'; return 'nexttime'; }
+    if (turn === 'weekend') { ctx.every = {ill: 'better', busy: 'rest', home: 'home'}[ctx.week] || 'weekend'; return 'every'; }
+    if (['after', 'howlong'].includes(turn)) { ctx.every = turn; return 'every'; }
     return {favorite: 'tried', story: 'story2'}[turn] || null;
   },
   turns: {
@@ -406,15 +426,16 @@ const SCENES = [{
         {id: 'past', re: new RegExp('\\b(?:i|we)(?: and \\w+)? (?:just |also |only )?(' + SCENE_BASE + ')\\b'), clue: (ctx, m) => 'last weekend 是過去的事，' + m[1] + ' 要改成過去的樣子。',
           label: '過去的事用過去式', full: (ctx, m) => m[1] + ' 的過去式是 ' + SCENE_PAST[m[1]] + '。'}
       ],
-      ok: [{re: new RegExp('\\b(?:i|we|my \\w+)\\b.*\\b(?:' + SCENE_PASTS + '|\\w{2,}ed)\\b|\\bdid not \\w+'), set: cafeDull, say: {en: 'That sounds fun!', zh: '聽起來很好玩！'}},
-        {re: new RegExp('^(?:' + SCENE_PASTS + '|\\w{2,}ed)\\b'), set: cafeDull, say: {en: 'That sounds fun!', zh: '聽起來很好玩！'}},
-        {re: /^nothing\b/, set: ctx => { ctx.dull = true; }, say: {en: 'A quiet weekend is nice, too.', zh: '安靜的週末也很棒。'}}],
+      ok: [{re: new RegExp('\\b(?:i|we|my \\w+)\\b.*\\b(?:' + SCENE_PASTS + '|\\w{2,}ed)\\b|\\bdid not \\w+'), ...cafeWeek},
+        {re: new RegExp('^(?:' + SCENE_PASTS + '|\\w{2,}ed)\\b'), ...cafeWeek},
+        {re: /^(?:nothing|not much)\b/, ...cafeWeek}],
       us: [
         {re: /\bhung out\b|\bstayed home\b|\bit was (?:so |really |very |super )?(?:fun|great|awesome|good|nice)\b/, natural: true, zh: '這樣說很自然，美國人也這樣說。'},
         {re: /\b(?:stayed|was|were) at home\b/, en: 'I just stayed home.', zh: '美國人常省略 at。just 是「就只是」。'},
         {re: /^nothing\b|\bdid not do (?:anything|much)\b/, en: 'Not much. I just stayed home.', zh: '沒做什麼特別的，可以這樣說。'},
         {re: t => /\bwith (?:my |a |some )?friends?\b/.test(t) && !/\bnot\b/.test(t), en: 'I hung out with my friends.', zh: 'hang out 是「一起玩」，過去式是 hung out。'},
-        {re: CAFE_DULL, en: 'How about you?', general: true, zh: '說完可以反問對方，聊天就能接下去。'},
+        {re: t => cafeWeekOf(t) === 'loss', none: true},
+        {re: t => cafeWeekOf(t) !== 'fun', en: 'How about you?', general: true, zh: '說完可以反問對方，聊天就能接下去。'},
         {re: /\b(?:went|played|watched|visited|swam|rode|ate|saw|baked|made|danced|sang|climbed|painted|drew)\b/, en: 'It was really fun!', general: true, zh: '說完做了什麼，再加一句感想，更像聊天。'},
         {en: 'How about you?', general: true, zh: '說完可以反問對方，聊天就能接下去。'}
       ]
@@ -618,7 +639,8 @@ const SCENES = [{
       ]
     },
     nexttime: {
-      mission: 2, en: 'What would you like to try next time?', zh: '你下次想試什麼？',
+      mission: 2, en: ctx => ({nice: "Let's talk about something nice. What would you like to try next time?", here: 'Next time you come here, what would you like to try?'}[ctx.change] || 'What would you like to try next time?'),
+      zh: ctx => ({nice: '我們聊點開心的。你下次想試什麼？', here: '下次你來這裡，想試什麼？'}[ctx.change] || '你下次想試什麼？'),
       clue: '用 I’d like to 開頭，後面接 try。', frame: 'I’d like to ______ the ______ .',
       model: (ctx, t) => 'I’d like to try the ' + (cafeRead(t || '')[0] ? cafeItem(cafeRead(t)[0].id).en.toLowerCase() : 'moon tea') + '.',
       words: {想試: 'I’d like to try', 試: 'try', 熱巧克力: 'hot chocolate', 月光茶: 'moon tea', 茶: 'tea', 星星餅乾: 'star cookie', 餅乾: 'cookie', 不知道: 'I don’t know.', 蛋糕: 'cake'},
@@ -638,10 +660,10 @@ const SCENES = [{
       ]
     },
     every: {
-      mission: 2, en: ctx => ({weekend: 'Do you do that every weekend?', howlong: 'Do you practice English every day?'}[ctx.every] || 'Do you do that every day?'),
-      zh: ctx => ({weekend: '你每個週末都這樣嗎？', howlong: '你每天都練習英文嗎？'}[ctx.every] || '你每天都這樣嗎？'),
+      mission: 2, en: ctx => ({weekend: 'Do you do that every weekend?', better: 'Do you feel better now?', rest: 'Do you usually rest on weekends?', home: 'Do you usually stay home on weekends?', howlong: 'Do you practice English every day?'}[ctx.every] || 'Do you do that every day?'),
+      zh: ctx => ({weekend: '你每個週末都這樣嗎？', better: '你現在好一點了嗎？', rest: '你週末通常會休息嗎？', home: '你週末通常都待在家嗎？', howlong: '你每天都練習英文嗎？'}[ctx.every] || '你每天都這樣嗎？'),
       clue: '露娜問 Do you…？，回答也用 do。', frame: 'Yes, I ______ .／No, I ______ .', model: (ctx, t) => (/\b(?:no|not)\b/.test(t || '') ? 'No, I don’t.' : 'Yes, I do.'),
-      words: {每天: 'every day', 每個週末: 'every weekend', 有時候: 'sometimes', 有時: 'sometimes', 常常: 'often', 不是: 'No, I don’t.', 沒有: 'No, I don’t.', 是: 'Yes, I do.', 對: 'Yes, I do.', 練習: 'practice'},
+      words: {每天: 'every day', 每個週末: 'every weekend', 有時候: 'sometimes', 有時: 'sometimes', 常常: 'often', 不是: 'No, I don’t.', 沒有: 'No, I don’t.', 是: 'Yes, I do.', 對: 'Yes, I do.', 練習: 'practice', 還沒: 'Not yet.', 好多了: 'much better', 好一點: 'a little better', 通常: 'usually', 休息: 'rest', 在家: 'stay home'},
       fixes: [
         sceneShortFix('answer-do', 'am|have|did|would|is|was', '露娜問 Do you…？，回答也用 do。', 'Do you…？ 用 do 回答'),
         {id: 'every-one', re: /\bevery (?:days|weekends|weeks|nights|mornings|\w+days)\b/, clue: 'every 是「每一個」，後面的名詞字尾不用變。', label: 'every＋單數名詞'},
@@ -651,13 +673,17 @@ const SCENES = [{
         {id: 'am-verb', re: /\bi am (?:do|practice|play|read|go)\b/, clue: '兩個動詞擠在一起了，拿掉 am。', label: '一句話只留一個動詞'}
       ],
       ok: [
-        {re: /^(?:no|nope|not|sometimes|never)\b|\bdo not\b|\bnot every\b|\bsometimes\b|\bonly\b/, say: {en: "That's okay. Rest is good, too.", zh: '沒關係，休息也很好。'}},
-        {re: /^(?:yes|yeah|yep|sure|of course|almost)\b|\bi do\b|\bevery\b|\b(?:usually|often|always)\b/, say: {en: 'Great! Every little bit helps.', zh: '太棒了！每一點點都有幫助。'}}
+        {re: /^(?:no|nope|not|sometimes|never)\b|\bdo not\b|\bnot every\b|\bsometimes\b|\bonly\b/, say: cafeEverySay({better: ['I hope you feel better soon.', '希望你快點好起來。'], rest: ["Try to rest a little this weekend.", '這個週末試著休息一下。'], home: ["It's fun to go out, too.", '出去走走也很好玩。']}, ["That's okay. Rest is good, too.", '沒關係，休息也很好。'])},
+        {re: (t, ctx) => ctx.every === 'better' && /\b(?:better|fine|ok|okay|good|great|well)\b/.test(t), say: {en: "I'm glad to hear that!", zh: '聽你這樣說，我很高興！'}},
+        {re: /^(?:yes|yeah|yep|sure|of course|almost)\b|\bi do\b|\bevery\b|\b(?:usually|often|always)\b/, say: cafeEverySay({better: ["I'm glad to hear that!", '聽你這樣說，我很高興！'], rest: ['Great! Rest is important.', '太好了！休息很重要。'], home: ['Home is a nice place to rest.', '家是休息的好地方。'], weekend: ['Great! Have a nice weekend!', '太棒了！祝你週末愉快！']}, ['Great! Every little bit helps.', '太棒了！每一點點都有幫助。'])}
       ],
       us: [
+        {re: (t, ctx) => ctx.every === 'better' && /\b(?:much|a lot) better\b|\bnot yet\b/.test(t), natural: true, zh: '這樣說很自然，美國人也這樣說。'},
+        {re: (t, ctx) => ctx.every === 'better' && /^(?:no|nope|not)\b|\bnot\b/.test(t), en: 'Not yet.', zh: '「還沒」，短短說就好。'},
+        {re: (t, ctx) => ctx.every === 'better', en: 'Yeah, much better.', zh: 'much better 是「好多了」。'},
         {re: /\bevery\b|\bmost (?:days|weekends)\b/, natural: true, zh: '這樣說很自然，美國人也這樣說。'},
-        {re: /^(?:no|nope|not|sometimes|never)\b|\bnot\b|\bsometimes\b|\bonly\b/, en: ctx => 'Not every ' + (ctx.every === 'weekend' ? 'weekend' : 'day') + ', but sometimes.', general: true, zh: '「不是每次，但有時候會」。比只說 No 更好聊。'},
-        {en: ctx => 'Yeah, almost every ' + (ctx.every === 'weekend' ? 'weekend' : 'day') + '.', general: true, zh: 'almost 是「幾乎」。every 後面用單數。'}
+        {re: /^(?:no|nope|not|sometimes|never)\b|\bnot\b|\bsometimes\b|\bonly\b/, en: ctx => 'Not every ' + (['weekend', 'rest', 'home'].includes(ctx.every) ? 'weekend' : 'day') + ', but sometimes.', general: true, zh: '「不是每次，但有時候會」。比只說 No 更好聊。'},
+        {en: ctx => 'Yeah, almost every ' + (['weekend', 'rest', 'home'].includes(ctx.every) ? 'weekend' : 'day') + '.', general: true, zh: 'almost 是「幾乎」。every 後面用單數。'}
       ]
     },
     favorite: {
