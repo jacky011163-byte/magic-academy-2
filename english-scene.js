@@ -83,8 +83,8 @@ function sceneJudge(scene, turn, text, ctx, input) {
 function sceneStart(id) {
   const scene = sceneGet(id), st = sceneStore(), visit = st.runs.filter(r => r.scene === scene.id && r.done).length + 1;
   const run = {id: crypto.randomUUID(), day: poolDay(missionDate()), scene: scene.id, visit, turns: [], done: false, started: new Date().toISOString(), ended: null};
-  scn = {scene, run, ctx: {visit, order: []}, pending: Object.keys(st.review), face: 'hello', served: '', draft: '', input: 'type', said: '', mission: 0, end: false};
-  scn.poses = Object.values(scene.art).filter(x => typeof x === 'string').map(x => Object.assign(new Image(), {src: sceneSrc(x)}));   // 先載好，換姿勢才不會閃
+  scn = {scene, run, ctx: {visit, order: []}, pending: Object.keys(st.review), face: 'hello', served: [], draft: '', input: 'type', said: '', mission: 0, end: false};
+  scn.poses = [...Object.values(scene.art), ...scene.menu.flatMap(m => [m.pic, m.plain])].filter(x => typeof x === 'string').map(x => Object.assign(new Image(), {src: sceneSrc(x)}));   // 先載好，換姿勢才不會閃
   sceneAsk(scene.first, null);
   page('scene');
   sceneMicCheck();
@@ -98,7 +98,7 @@ function sceneAsk(id, react) {
   if (turn.serve) {
     scn.served = scn.scene.served(scn.ctx);
     const pose = scn.scene.serveFace?.(scn.ctx);
-    if (pose) Object.assign(scn, {face: pose.face, hold: pose.icon});
+    if (pose) Object.assign(scn, {face: pose.face, hold: pose.id});
   }
   scn.line = {en: [react?.en, sceneVal(turn.en, scn.ctx)].filter(Boolean).join(' '), zh: [react?.zh, sceneVal(turn.zh, scn.ctx)].filter(Boolean).join('')};
 }
@@ -356,9 +356,10 @@ function sceneMicNote() {
 function sceneScreen() {
   if (!scn) { view = 'daily'; return sceneRenderBase(); }
   const sc = scn.scene, turn = sceneTurn(), art = sc.art, total = sc.missions.length, doneN = scn.end ? total : scn.mission;
-  const menu = '<div class="scene-menu"><b>MENU</b>' + sc.menu.map(m => '<button type="button" onclick="sceneMenu(\'' + m.id + '\')"><span>' + m.icon + ' ' + E(m.en) + '</span><small>' +
+  const menu = '<div class="scene-menu"><b>MENU</b>' + sc.menu.map(m => '<button type="button" onclick="sceneMenu(\'' + m.id + '\')"><span>' + (m.pic ? '<img src="' + sceneSrc(m.pic) + '" alt="">' : m.icon + ' ') + E(m.en) + '</span><small>' +
     (scn.menuZh === m.id ? E(m.zh) : m.price + ' 元') + '</small></button>').join('') + '</div>';
-  const onCounter = scn.hold ? scn.served.replace(scn.hold, '') : scn.served;
+  const held = scn.hold ? scn.served.findIndex(x => x.id === scn.hold) : -1;
+  const onCounter = scn.served.filter((x, i) => i !== held).map(x => '<img src="' + sceneSrc(x.pic) + '" alt="">').join('');
   const stage = '<div class="scene-stage" style="--bg:url(\'' + sceneSrc(art.bg) + '\');--part:' + art.counter + '">' +
     '<div class="scene-bubble"><b>' + E(sc.name) + '</b><p lang="en">' + sceneWords(scn.line.en) + '</p>' + (scn.zh ? '<p class="scene-zh">' + E(scn.line.zh) + '</p>' : '') + '</div>' +
     '<div class="scene-room">' + menu + '<img id="sceneLuna" class="scene-luna" src="' + sceneSrc(art.hello) + '" alt="' + E(sc.nameZh) + '"></div>' +
@@ -414,7 +415,7 @@ render = function () {
   s.id = 'sceneStyle';
   s.textContent = '.scene-talk{max-width:860px;margin-inline:auto}.scene-top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.3em 1em;margin-bottom:.6em}' +
     '.scene-answer{scroll-margin-bottom:12px}.scene-stage{scroll-margin-top:52px}' +
-    '.scene-stage{position:relative;overflow:hidden;border-radius:16px;--size:600px;--down:72px;background:var(--bg) left bottom calc(-1*var(--down))/auto var(--size) no-repeat,linear-gradient(90deg,#f0cb98 30%,#7d3440 31%);display:flex;flex-direction:column}' +
+    '.scene-stage{position:relative;overflow:hidden;border-radius:16px;--size:600px;--down:72px;background:var(--bg) left bottom calc(-1*var(--down))/auto var(--size) no-repeat,linear-gradient(90deg,#96562f calc(var(--size)*.415),#5a2a10 calc(var(--size)*.42));display:flex;flex-direction:column}' +
     '.scene-bubble{position:relative;z-index:3;margin:14px 14px 0;padding:10px 16px;background:#fffdf6;color:#2c2340;border-radius:16px;box-shadow:0 3px 10px #0005}' +
     '.scene-bubble:after{content:"";position:absolute;right:22%;bottom:-13px;border:7px solid transparent;border-top-color:#fffdf6}' +
     '.scene-bubble b{font-size:.8em;color:#7a4a9a}.scene-bubble p{margin:.15em 0;font-size:1.3em;line-height:1.5}.scene-bubble .scene-zh{font-size:1em;color:#5b5470}' +
@@ -425,11 +426,11 @@ render = function () {
     '.scene-talk .scene-menu button:focus-visible{outline:2px solid #ffe08a}.scene-menu small{color:#ffe08a}' +
     '.scene-luna{height:calc(100% - var(--size)*var(--part) + var(--down) + 34px);margin-bottom:calc(var(--size)*var(--part) - var(--down) - 34px);max-width:54%;object-fit:contain;object-position:bottom;transform-origin:bottom;animation:sceneIdle 4s ease-in-out infinite}.scene-luna.talk{animation:sceneTalk .5s ease-in-out infinite}' +
     '@keyframes sceneIdle{50%{transform:translateY(3px)}}@keyframes sceneTalk{50%{transform:translateY(-4px) rotate(.6deg)}}@media(prefers-reduced-motion:reduce){.scene-luna,.scene-luna.talk{animation:none}}' +
-    '.scene-counter{position:absolute;z-index:2;left:0;right:0;bottom:0;height:calc(var(--size)*var(--part) - var(--down));background:var(--bg) left bottom calc(-1*var(--down))/auto var(--size) no-repeat}.scene-counter span{position:absolute;left:42%;top:-26px;font-size:40px;line-height:1.2}' +
+    '.scene-counter{position:absolute;z-index:2;left:0;right:0;bottom:0;height:calc(var(--size)*var(--part) - var(--down));background:var(--bg) left bottom calc(-1*var(--down))/auto var(--size) no-repeat}.scene-counter span{position:absolute;left:4%;right:42%;bottom:18px;display:flex;justify-content:center;align-items:flex-end;gap:10px}.scene-counter img{flex:0 1 74px;min-width:0;width:74px;height:auto;filter:drop-shadow(0 5px 4px #0006)}.scene-menu span{display:flex;align-items:center;gap:.4em}.scene-menu img{width:34px;height:34px;object-fit:contain}' +
     '.scene-answer{display:flex;gap:.5em;margin-top:.8em}.scene-answer input{flex:1;min-width:0;box-sizing:border-box;font-size:1.15em;padding:.5em .7em;border-radius:10px}.scene-answer button{white-space:nowrap}.scene-on{background:#c0392b!important;color:#fff!important}' +
     '.scene-note,.scene-good{margin:.7em 0 0;padding:.4em .8em;border-left:4px solid #e0a030;background:rgba(224,160,48,.1);border-radius:6px}.scene-good{border-color:#4a9a5a;background:rgba(74,154,90,.1)}.scene-note p{margin:.3em 0}.scene-us{border-color:#4a7ab8;background:rgba(74,122,184,.12)}.scene-us-line{font-size:1.25em}.scene-us-top{font-weight:700;color:#2f5f9e}.scene-talk .scene-good small{color:inherit;opacity:1;font-size:.95em}' +
     '.scene-tools{display:flex;flex-wrap:wrap;gap:.5em;align-items:center;margin:.8em 0 0}.scene-small{font-size:.9em;opacity:.85;margin:.5em 0 0}' +
-    '@media(max-width:560px){.scene-stage{--size:460px;--down:64px}.scene-room{height:320px;padding:0 0 0 8px}.scene-bubble{margin:10px 10px 0}.scene-bubble p{font-size:1.15em}.scene-menu{width:50%;font-size:.8em;margin-bottom:80px;padding:5px;gap:3px;border-width:4px}.scene-talk .scene-menu button{padding:3px 6px}.scene-luna{max-width:52%}.scene-counter span{font-size:32px;top:-20px}}';
+    '@media(max-width:560px){.scene-stage{--size:460px;--down:64px}.scene-room{height:320px;padding:0 0 0 8px}.scene-bubble{margin:10px 10px 0}.scene-bubble p{font-size:1.15em}.scene-menu{width:50%;font-size:.8em;margin-bottom:80px;padding:5px;gap:3px;border-width:4px}.scene-talk .scene-menu button{padding:3px 6px}.scene-luna{max-width:52%}.scene-counter span{bottom:12px;gap:6px}.scene-counter img{width:52px;flex-basis:52px}.scene-menu img{width:24px;height:24px}}';
   document.head.appendChild(s);
 })();
 

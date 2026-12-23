@@ -13,7 +13,8 @@
 //      dictionary.com（hang out 口語）、englishteachermelanie（Yeah, I've been…／Nope…I've never been…）。文法正確只是比較正式的句子不算錯。
 //   open 開放式問題：網站看不出對錯的英文句子也收，標「網站不確定」留給家長看
 // en／zh／model／clue 可以是文字或 (ctx) => 文字。比對用的句子已先轉小寫、去標點、把 I'd 展開成 i would。
-// 圖片欄位（art）是固定的檔名位置，之後換成正式圖只要換檔案或路徑。
+// served：放在櫃台上的東西（id＋圖）；serveFace：露娜自己端著其中一份（id）。
+// 圖片欄位（art、pic）是固定的檔名位置，之後換成正式圖只要換檔案或路徑。
 
 const SCENE_NUM = {a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10};
 const SCENE_NUM_RE = '(?:one|two|three|four|five|six|seven|eight|nine|ten|\\d{1,2})';
@@ -29,9 +30,9 @@ const SCENE_PASTS = [...new Set(Object.values(SCENE_PAST))].join('|') + '|read|h
 
 // ---- 魔法咖啡店
 const CAFE_MENU = [
-  {id: 'choc', en: 'Hot chocolate', zh: '熱巧克力', price: 60, icon: '☕', re: /\b(?:hot )?(?:chocolates?|cocoas?)\b/, one: 'a hot chocolate', many: 'hot chocolates'},
-  {id: 'tea', en: 'Moon tea', zh: '月光茶', price: 50, icon: '🍵', re: /\b(?:moon )?teas?\b/, one: 'a moon tea', many: 'moon teas'},
-  {id: 'cookie', en: 'Star cookie', zh: '星星餅乾', price: 30, icon: '🍪', re: /\b(?:star )?cookies?\b/, one: 'a star cookie', many: 'star cookies'}
+  {id: 'choc', en: 'Hot chocolate', zh: '熱巧克力', price: 60, icon: '☕', pic: 'assets/scenes/cafe/item-choc.webp', plain: 'assets/scenes/cafe/item-choc-plain.webp', re: /\b(?:hot )?(?:chocolates?|cocoas?)\b/, one: 'a hot chocolate', many: 'hot chocolates'},
+  {id: 'tea', en: 'Moon tea', zh: '月光茶', price: 50, icon: '🍵', pic: 'assets/scenes/cafe/item-tea.webp', re: /\b(?:moon )?teas?\b/, one: 'a moon tea', many: 'moon teas'},
+  {id: 'cookie', en: 'Star cookie', zh: '星星餅乾', price: 30, icon: '🍪', pic: 'assets/scenes/cafe/item-cookie.webp', re: /\b(?:star )?cookies?\b/, one: 'a star cookie', many: 'star cookies'}
 ];
 const cafeItem = id => CAFE_MENU.find(m => m.id === id);
 // 從句子讀出點了哪些東西、各幾份、有沒有先說大小或冷熱。
@@ -49,11 +50,14 @@ function cafeRead(t) {
   return out;
 }
 function cafeAdd(ctx, t) {
+  if (/\bcream\b/.test(t)) cafeCream(ctx, t);
   for (const o of cafeRead(t)) {
     const same = (ctx.order || (ctx.order = [])).find(x => x.id === o.id);
     if (same) same.count += o.count; else ctx.order.push(o);
   }
 }
+// 說了不加鮮奶油，端出來的就是沒有鮮奶油的那杯（with／without 要看得出差別）。
+const cafeCream = (ctx, t) => { ctx.plain = /\b(?:without|no|not)\b/.test(t); };
 const cafeSay = o => (o.count > 1 ? o.count + ' ' + cafeItem(o.id).many : cafeItem(o.id).one);
 const cafeTotal = ctx => (ctx.order || []).reduce((n, o) => n + cafeItem(o.id).price * o.count, 0);
 const cafeOrderModel = (ctx, t) => "I'd like " + (cafeRead(t || '').map(cafeSay).join(' and ') || 'a hot chocolate') + ', please.';
@@ -112,9 +116,9 @@ const sceneShort = (pick, extra = []) => [
 const SCENES = [{
   id: 'cafe', title: '魔法咖啡店', en: 'Moon Café', icon: '☕', name: 'Luna', nameZh: '露娜', minutes: 5,
   coach: {en: 'We also say:', zh: '我們也會這樣說：'}, coachReact: {en: 'Good!', zh: '很好！'},
-  // talk：露娜說話時；happy：答對；serve：端出熱巧克力；counter：背景圖裡櫃台佔的高度比例。
+  // talk：露娜說話時；happy：答對；serve：端出加鮮奶油的熱巧克力；counter：背景圖裡櫃台佔的高度比例。
   art: {
-    bg: 'assets/scenes/cafe/background.webp', counter: .297,
+    bg: 'assets/scenes/cafe/background.webp', counter: .293,
     hello: 'assets/scenes/cafe/luna-hello.webp', talk: 'assets/scenes/cafe/luna-talk.webp', think: 'assets/scenes/cafe/luna-think.webp',
     happy: 'assets/scenes/cafe/luna-happy.webp', serve: 'assets/scenes/cafe/luna-serve.webp'
   },
@@ -123,8 +127,8 @@ const SCENES = [{
   again: {fix: {en: 'Almost! Try again.', zh: '差一點！再試一次。'}, unclear: {en: 'Sorry, could you say that again?', zh: '不好意思，可以再說一次嗎？'},
     model: {en: 'Say it with me.', zh: '跟我一起說。'}},
   end: {en: 'You did it! See you next time.', zh: '你做到了！下次見。'},
-  serveFace: ctx => (ctx.order || []).some(o => o.id === 'choc') ? {face: 'serve', icon: '☕'} : null,
-  served: ctx => (ctx.order || []).map(o => cafeItem(o.id).icon.repeat(Math.min(o.count, 3))).join(''),
+  serveFace: ctx => (ctx.order || []).some(o => o.id === 'choc') && !ctx.plain ? {face: 'serve', id: 'choc'} : null,
+  served: ctx => (ctx.order || []).flatMap(o => Array(Math.min(o.count, 3)).fill({id: o.id, pic: (ctx.plain && cafeItem(o.id).plain) || cafeItem(o.id).pic})),
   first: 'order',
   // 下一句：點完先問一個細節（跳過她已經說過的），再加點、內用外帶、感想，最後聊一題（輪流，上次沒說好的先出）。
   next(turn, ctx, pending) {
@@ -183,7 +187,7 @@ const SCENES = [{
       words: {要: 'with cream', 不要: 'without cream', 鮮奶油: 'cream', 奶油: 'cream', 請: 'please'},
       asks: [{re: /^(?:yes|yeah|yes please|ok|okay)$/, en: 'With cream? Please say it.', zh: '要加嗎？請說出來。'}],
       fixes: [{id: 'no-is', re: /^is with/, clue: '直接從 with 開始說，前面不用 is。', label: '直接回答選項，不用 is'}],
-      ok: [{re: /\b(?:with|without)\b/}, {re: /\bno (?:cream|thank)/}, {re: /\bcream\b/}],
+      ok: [{re: /\b(?:with|without)\b/, set: cafeCream}, {re: /\bno (?:cream|thank)/, set: cafeCream}, {re: /\bcream\b/, set: cafeCream}],
       us: [
         {re: /\bno thank/, natural: true, zh: '說 No, thanks 就很自然。'},
         {re: t => /\bwhipped\b/.test(t) && scenePlease(t), natural: true, zh: 'whipped cream 就是店裡的說法。'},
