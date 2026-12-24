@@ -5,6 +5,11 @@
 // 縮寫字（didn't、I'm…）寫出完整形式；人名寫「人名」；台灣與外國地名用常見中文譯名。
 
 const TAP_EXTRA_GLOSS = {
+  // 跨句找證據短文（english-pair-data.js）
+  grader: '…年級學生（sixth grader 六年級學生）', bamboo: '竹子', hamster: '倉鼠', shook: 'shake 的過去式：搖動（shook his head 搖頭）', skateboard: '滑板',
+  whisker: '（貓的）鬍鬚', color: '顏色', swimmer: '游泳的人', curry: '咖哩', daytime: '白天', farther: '更遠（far 的比較級）', farthest: '最遠（far 的最高級）',
+  tablecloth: '桌巾', garbage: '垃圾', nobel: '諾貝爾（Nobel Prize 諾貝爾獎）', von: '人名的一部分', frisch: '人名', hank: '人名', ho: '姓氏：何', vicky: '人名',
+  ella: '人名', max: '人名', fang: '姓氏：方', yang: '姓氏：楊',
   // 一般單字
   yoga: '瑜伽', taekwondo: '跆拳道', karate: '空手道', judo: '柔道', cello: '大提琴', flute: '長笛', calligraphy: '書法', sushi: '壽司',
   turtle: '烏龜', backpack: '背包', math: '數學', relay: '接力（relay race 接力賽）', baton: '接力棒',
