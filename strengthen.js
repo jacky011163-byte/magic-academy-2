@@ -38,9 +38,11 @@ function stGrant(subject, id, cat) {
   });
   return true;
 }
-function stCheer(label, right, total, rewarded) {
+// fixed：只有國文傳入，是「第一次錯、再選一次真的答對」的題數（家長 12/24「照改」）；讀過解說不算訂正答對。
+function stCheer(label, right, total, rewarded, fixed = null) {
   const head = right >= total - 1 ? '太棒了！' : right * 10 >= total * 7 ? '做得好！' : '辛苦了！';
-  const body = right >= total - 1 ? label + '越來越穩了。' : right * 10 >= total * 7 ? '錯的都訂正了，下次會更熟。' : '錯的題都訂正了，這就是在變強。';
+  const wrong = total - right, left = wrong - fixed;
+  const body = fixed !== null && wrong > 0 ? '錯的 ' + wrong + ' 題，訂正答對 ' + fixed + ' 題' + (left > 0 ? '，' + left + ' 題之後再複習。' : '。') : right >= total - 1 ? label + '越來越穩了。' : right * 10 >= total * 7 ? '錯的都訂正了，下次會更熟。' : '錯的題都訂正了，這就是在變強。';
   return head + label + '第一次就答對 ' + right + '/' + total + '。' + body +
     (rewarded ? '　＋' + ST_GEMS + '寶石＋' + ST_COINS + '金幣' : '　今天的強化獎勵已領完，這回是額外練習。');
 }
@@ -173,12 +175,13 @@ cnFinish = function (done) {
   if (!r.questions.every((q, i) => cn40Resolved(r, i)) || new Set(r.rows.filter(x => x.attempt === 1).map(x => x.q)).size !== r.questions.length) return;
   r.complete = true; r.ended = new Date().toISOString(); r.reward = 0;
   const right = r.questions.filter((q, i) => r.rows.find(x => x.q === i && x.attempt === 1)?.correct === true).length;
+  const fixed = r.questions.filter((q, i) => r.rows.some(x => x.q === i && x.attempt === 1 && !x.correct) && r.rows.some(x => x.q === i && x.attempt > 1 && x.correct)).length;
   const rewarded = stGrant('chinese', r.id, r.strengthen?.cat);
   if (rewarded) { r.reward = ST_GEMS; r.extraReward = {gems: ST_GEMS, coins: ST_COINS}; }
   r.strengthen = {...r.strengthen, right};
   c.runs = c.runs.filter(x => x.id !== r.id); c.runs.push(r); c.active = null;
   page('cnDaily'); save();
-  note('💪 ' + stCheer(r.strengthen.cat === 'long' ? '長篇閱讀' : stCnLabel(r), right, r.questions.length, rewarded));
+  note('💪 ' + stCheer(r.strengthen.cat === 'long' ? '長篇閱讀' : stCnLabel(r), right, r.questions.length, rewarded, fixed));
 };
 const stBeforeCnQuiz = cnQuiz;
 cnQuiz = function () {
