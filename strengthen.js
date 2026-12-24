@@ -141,11 +141,14 @@ function stLongStart() {
   if (open) { if (cnState().active !== open) cn40Activate(open); else page('cnQuiz'); return; }
   const pick = stLongPick();
   if (!pick) { note('長篇挑戰的文章還沒準備好。'); return; }
-  const title = pick.qs[0]?.passageTitle || '';
+  stLongBegin(pick.qs, '強化挑戰：長篇');
+}
+function stLongBegin(qs, label) {
+  const title = qs[0]?.passageTitle || '';
   cn40Suspend();
   cnState().active = {id: crypto.randomUUID(), subject: '國文', cn40Scope: 'strengthen', cn40Plan: 'strengthen:' + date(), cn40Task: 'long',
-    area: 'cnStrengthen', title: '強化挑戰：長篇〈' + title + '〉', date: date(), mission: missionDate(new Date()), started: new Date().toISOString(),
-    questions: pick.qs.map((q, i) => cn40QuestionSnapshot(q, 'strengthen-long:' + i)), rows: [], corrections: [], pos: 0, hint: false, feedback: false,
+    area: 'cnStrengthen', title: label + '〈' + title + '〉', date: date(), mission: missionDate(new Date()), started: new Date().toISOString(),
+    questions: qs.map((q, i) => cn40QuestionSnapshot(q, 'strengthen-long:' + i)), rows: [], corrections: [], pos: 0, hint: false, feedback: false,
     complete: false, reward: 0, strengthen: {cat: 'long', before: null, title}};
   page('cnQuiz');
 }
@@ -474,6 +477,30 @@ const stBeforeEnglishHub = focusedEnglishHub;
 focusedEnglishHub = function (...args) { return stBeforeEnglishHub(...args) + stPanel('english'); };
 const stBeforeChineseHub = focusedChineseHub;
 focusedChineseHub = function (...args) { return stBeforeChineseHub(...args) + stPanel('chinese'); };
+
+// ---- 試做模式專用（?trial=）：直接打開這次新增的文章，方便家長和 GPT 測。正式網站沒有這一塊。
+const ST_TRIAL_ARTICLES = ['教學合一', '未有天才之前', '象鼻吸水又吸砂'];
+function stTrialArticle(title) {
+  const long = CNMIX_APPX_QS.find(qs => qs[0]?.passageTitle === title);
+  if (long) return long;
+  const item = BUILTIN_PRACTICE_POOL.chinese.passages.find(p => p.title === title);
+  return item ? poolChineseReading({...item, id: item.itemId, pool: poolDescriptor(item, BUILTIN_PRACTICE_POOL)}, item.kind, [], date()) : [];
+}
+function stTrialArticleStart(i) {
+  const title = ST_TRIAL_ARTICLES[i], open = cn40Runs().find(r => !r.complete && r.cn40Scope === 'strengthen' && r.strengthen?.title === title);
+  if (open) { if (cnState().active !== open) cn40Activate(open); else page('cnQuiz'); return; }
+  const qs = stTrialArticle(title);
+  if (qs.length) stLongBegin(qs, '試做');
+}
+const stBeforeTrialHub = focusedChineseHub;
+focusedChineseHub = function (...args) {
+  const html = stBeforeTrialHub(...args);
+  if (!window.TZ_TRIAL) return html;
+  return '<section class="panel focus-daily" aria-label="試做：新文章 3 篇"><div class="focus-task-grid"><article class="focus-task"><div class="focus-task-info">' +
+    '<div class="focus-task-title"><h2>🧪 試做：新文章 3 篇</h2></div><p class="focus-quiet">按文章名字就會打開。只在試做時出現。</p></div>' +
+    '<div class="focus-task-actions">' + ST_TRIAL_ARTICLES.map((t, i) => focusButton('〈' + t + '〉', 'stTrialArticleStart(' + i + ')')).join('') +
+    '</div></article></div></section>' + html;
+};
 
 // ---- 存檔驗證：S.strengthen 可有可無；有的話結構要對。
 const stValidBase = valid;

@@ -32,7 +32,7 @@ const CNMIX_APP_QS = CNMIX_APPS.map((p, a) => p.qs.map((q, n) => cnMixQuestion('
 // 💪 強化挑戰的長篇（國中程度，家長 12/16）：不進每週三的輪替，題號另起 cnmix-appx-。
 const CNMIX_APPX_QS = (typeof CNMIX_APPS_CHALLENGE === 'undefined' ? [] : CNMIX_APPS_CHALLENGE).map((p, a) => p.qs.map((q, n) =>
   cnMixQuestion('appx', 'cnmix-appx-' + a + '-' + n, q,
-    {skill: '長篇閱讀挑戰', origin: '國中程度名篇', source: p.note || p.author, appIndex: a, ...cnMixPassage(p, 'cnmix-appx-' + a)})));
+    {skill: '長篇閱讀挑戰', origin: '國中程度名篇', source: p.note || p.author, appIndex: a, ...(p.clueFirst ? {clueFirst: true} : {}), ...cnMixPassage(p, 'cnmix-appx-' + a)})));
 const CNMIX_CLS_QS = CNMIX_CLS.map((p, c) => p.qs.map((q, n) => cnMixQuestion('classic', 'cnmix-cls-' + c + '-' + n, q,
   {skill: /^虛字題/.test(q[0]) ? '文言虛字' : '文言閱讀', origin: '文言名篇', source: p.author, ...cnMixPassage(p, 'cnmix-cls-' + c)})));
 const CNMIX_XUZI_QS = CNMIX_XUZI.map((q, i) => cnMixQuestion('xuzi', 'cnmix-xuzi-' + i, q,

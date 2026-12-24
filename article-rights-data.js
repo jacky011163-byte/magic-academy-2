@@ -141,5 +141,8 @@ const ARTICLE_RIGHTS = {"version":1,"updated":"2026-12-16","rule":"臺灣著作�
 "cnp-askway":{"title":"問路","author":"本站自編","died":null,"url":"","edition":"自編淺近文言｜非古籍原文","license":"自編","publicFrom":"2026-11-01","note":"本站自己寫的文章，可公開。"},
 "cnp-found":{"title":"失物箱旁","author":"本站自編","died":null,"url":"","edition":"自編敘事｜中土世界國文題庫","license":"自編","publicFrom":"2026-11-01","note":"本站自己寫的文章，可公開。"},
 "cn-place:vern":{"title":"屋頂上的小水庫","author":"本站自編","died":null,"url":"","edition":"自編白話文（定位測驗）","license":"自編","publicFrom":"2026-11-01","note":"本站自己寫的文章，可公開。"},
-"cn-place:classic":{"title":"陳太丘與友期","author":"劉義慶《世說新語・方正》","died":null,"era":"古籍","url":"","edition":"原文","license":"公有領域","publicFrom":"古籍","note":"古代作品，已無著作財產權。"}},
+"cn-place:classic":{"title":"陳太丘與友期","author":"劉義慶《世說新語・方正》","died":null,"era":"古籍","url":"","edition":"原文","license":"公有領域","publicFrom":"古籍","note":"古代作品，已無著作財產權。"},
+"cnmix-appx:教學合一":{"title":"教學合一","author":"陶行知","died":1946,"url":"https://zh.wikisource.org/zh-hant/教學合一","edition":"原著全文，維基文庫版本，未刪改；第二個理由另起一段；抄本「學校里」改「學校裡」、「英才的的快樂」刪去重複的「的」、「教職工的法子」照其他版本改「教的法子」","license":"公有領域","publicFrom":"1997-01-01","note":"作者 1946 年過世，著作財產權到 1996 年底。"},
+"cnmix-appx:未有天才之前":{"title":"未有天才之前","author":"魯迅","died":1936,"url":"https://zh.wikisource.org/zh/未有天才之前","edition":"原著全文，維基文庫版本，未刪改；引號改為「」","license":"公有領域","publicFrom":"1987-01-01","note":"作者 1936 年過世，著作財產權到 1986 年底。"},
+"cn-p-wra-elephant":{"title":"象鼻吸水又吸砂","author":"經濟部水利署","died":null,"url":"https://www.wra.gov.tw/epaper/Article_Detail.aspx?s=4505&n=30177","edition":"《水利署電子報》第 275 期〈象鼻吸水又吸砂〉改寫、精簡，並補充泥砂沉積的說明；不用原網頁圖片","license":"政府開放資料","publicFrom":"2026-12-24","note":"依政府網站資料開放宣告，可重製、改作，須註明出處：經濟部水利署《水利署電子報》第 275 期。題目自編。"}},
 "review":[{"title":"自求進步","author":"林語堂","died":1976,"publicFrom":"2027-01-01","action":"2027-01-01 起重新審核：確認版本是原著（不是翻譯或改寫）後，才能收全文。"}]};

@@ -78,6 +78,8 @@ function poolEntryError(item) {
         !Array.isArray(questions)||questions.length!==5||new Set(questions.map(q=>q?.stem)).size!==5 ||
         questions.some(q=>!poolText(q?.stem)||!poolText(q.skill)||!poolText(q.explain)||!poolText(q.subSkill)||
           !poolText(q.evidenceLine)||(!privateArticle&&!item.text.replace(/\s+/g,' ').includes(q.evidenceLine.replace(/\s+/g,' ').trim()))||
+          (q.evidence!==undefined&&(!Array.isArray(q.evidence)||!q.evidence.length||q.evidence.some(e=>!Array.isArray(e)||!poolText(e[0])||!poolText(e[1])||(!privateArticle&&!item.text.includes(e[1])))))||
+          (q.clue!==undefined&&!poolText(q.clue))||
           !poolList(q.options)||q.options.length!==4||new Set(q.options.map(v=>v.trim())).size!==4||
           !Number.isInteger(q.answer)||q.answer<0||q.answer>3) ||
         questions.filter(q=>item.readingFocus.includes(q.subSkill)).length<2 ||
@@ -437,8 +439,9 @@ function poolChineseReading(p,kind,history,day) {
       .map(r=>({...r,question:{cn60ReviewWindow:r.reviewWindow}}));
     const due=cn60ReviewWindow(hits,day);
     return cn40QuestionSnapshot({id:p.id+'-'+(i+1),group:'external',skill:q.skill,subSkill,concept:p.title+' · '+subSkill,
-      stem:q.stem,opts:q.options,ans:q.options[q.answer],explain:q.explain+(q.evidenceLine?' 原文依據：'+q.evidenceLine:''),
-      hint:'回到本文找出能直接支持答案的詞句。',passageId:p.id,passageTitle:p.title,passageText:p.text,
+      stem:q.stem,opts:q.options,ans:q.options[q.answer],explain:q.explain+(q.evidence?'\n原文依據：'+q.evidence.map(([where,line])=>'\n・'+where+'：'+line).join(''):q.evidenceLine?' 原文依據：'+q.evidenceLine:''),
+      hint:q.clue||'回到本文找出能直接支持答案的詞句。',
+      ...(q.clue?{clueFirst:true,clueWhy:Object.fromEntries(Object.entries(q.why||{}).map(([n,t])=>[q.options[n],t]))}:{}),passageId:p.id,passageTitle:p.title,passageText:p.text,
       source:p.pool?p.source.ref:p.source,reference:p.pool?p.source.url:p.url,passageAuthor:p.pool?p.source.ref:p.source,
       origin:p.reread?'已讀再練':'自編閱讀題',level:0,dailyCategory:kind+'閱讀',readingRepeat:!!p.reread,
       scheduledProbe:due>0,cn60ReviewWindow:due,pool:p.pool||null},'mixed:'+i);
