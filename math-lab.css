@@ -24,3 +24,13 @@
 .math-read button.ok{background:#dcefd8;border-color:#4b8a45}
 .math-read button.no{background:#f6dcdc;border-color:#b3403a}
 .math-alert .math-red{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:8px 0;padding:8px 12px;border-left:5px solid #c62828;background:#fbe9e9;color:#8e1b1b}
+.math-fig{display:block;width:100%;max-width:380px;height:auto;margin:4px 0 14px;background:#fffdf4;border:1px solid #d8cba0;border-radius:10px}
+.math-fig text{font:600 14px system-ui,sans-serif;fill:#3b3220}
+.math-fig .l{stroke:#5b4a22;stroke-width:2;fill:none}
+.math-fig .f{fill:#e9d79b}
+.math-fig .cut{fill:#fffdf4;stroke:#5b4a22;stroke-width:1.5;stroke-dasharray:5 4}
+.math-fig .thin{stroke:#8a773f;stroke-width:1;fill:none}
+.math-fig .dash{stroke:#5b4a22;stroke-width:1.5;stroke-dasharray:5 4;fill:none}
+.math-fig .shade{stroke:#8f8f8f;stroke-width:8;fill:none}
+.math-fig .rope{stroke:#b3403a;stroke-width:3;fill:none}
+.math-again{margin:0 0 6px;font-weight:700;color:#8a5a12}
