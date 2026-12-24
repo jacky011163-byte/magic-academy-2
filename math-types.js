@@ -12,7 +12,7 @@
 
   MATH_GEN.push(
   // 考卷錯題（12/24）：加入一個數後平均改變，求那個數。
-  {unit: 'U30 平均 加入一個數', concept: '加入一個數的平均', skill: '平均先換回總分，兩個總分相減', make(R) {
+  {unit: 'U30 平均 加入一個數', concept: '加入一個數的平均', tryTag: SHEET, skill: '平均先換回總分，兩個總分相減', make(R) {
     const h = R.next() < 0.5, u = h ? '公分' : '分', w = h ? '身高' : '分數'; let n, A, d, x; do { n = R.int(4, 9); A = h ? R.int(138, 152) : R.int(72, 88); d = R.pick([-3, -2, -1, 1, 2, 3]); x = (n + 1) * (A + d) - n * A; } while (h ? x < 125 || x > 170 : x < 50 || x > 100);
     const B = A + d, T1 = n * A, T2 = (n + 1) * B;
     return {stem: `${n} 位同學的平均${w}是 ${A} ${u}。小華加入後，${n + 1} 位同學的平均${w}變成 ${B} ${u}。小華的${w}是幾${u}？`, parts: [{label: '小華', answer: x, unit: u}],
