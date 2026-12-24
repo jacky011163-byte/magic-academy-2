@@ -114,6 +114,7 @@ function sceneAgainLine(say) {
 function sceneModel(text) { return sceneVal(sceneTurn().model, scn.ctx, text || ''); }
 function sceneSend() {
   if (!scn || scn.end) return;
+  if (sceneMic.state === 'on' && scn.input === 'voice') { sceneRec?.stop(); return; }   // 還在收音就按送出：先收好整句給她看
   if (scn.coach) { sceneCoachSend(); return; }
   sceneMicStop();
   const text = String(document.getElementById('sceneInput')?.value || '').trim().slice(0, 200);
@@ -255,6 +256,7 @@ function sceneSettle() {
   if (scn?.face === 'happy' && !scn.end) sceneFaceTimer = setTimeout(() => { if (scn?.face === 'happy' && !scn.end) { scn.face = 'hello'; scenePose(); } }, 1600);
 }
 function sceneVoice(lines) {
+  if (sceneMic.state === 'on') { sceneMicSay('先按「說完了」，再聽。'); return; }   // 收音時不放聲音，免得把喇叭的聲音聽進去
   if (typeof listenSpeechOK !== 'function' || !listenSpeechOK()) return;
   sceneQuiet();
   const pitch = scn?.scene.pitch || 1.15, token = sceneTalkToken, voice = listenVoices().W, luna = on => { if (token === sceneTalkToken) sceneTalking(on); };
@@ -314,37 +316,71 @@ function sceneMicInstall() {
   }, error => { console.info('英文語音包沒有裝好', error); if (sceneMic.since === since) sceneMicSet({state: 'stuck'}); });
 }
 function sceneMicTime() { const s = Math.max(0, Math.round((Date.now() - (sceneMic.since || Date.now())) / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
-function sceneMicStop() { if (sceneRec) { const r = sceneRec; sceneRec = null; try { r.abort(); } catch {} } if (sceneMic.state === 'on') sceneMic = {state: 'ready', note: ''}; }
+// 收音由孩子自己結束（家長 12/24：「說話按鈕自動停止太快，請讓小孩手動停止在停止收音」）：
+// 停頓時瀏覽器會自己結束一段，就馬上接著聽下一段，前後的字接起來，按「說完了」才整理成一句。
+const SCENE_MIC_MAX = 120;   // 忘了按時的保險：最多開 2 分鐘
+function sceneMicStop() { if (sceneRec) { const r = sceneRec; sceneRec = null; r.abort(); } if (sceneMic.state === 'on') sceneMic = {state: 'ready', note: ''}; }
+function sceneMicSay(note) { sceneMic.note = note; const el = document.getElementById('sceneMicNote'); if (el) el.textContent = note; }
 function sceneMicStart() {
-  if (sceneMic.state === 'on') { try { sceneRec?.stop(); } catch {} return; }
+  if (sceneMic.state === 'on') { sceneRec?.stop(); return; }
   if (sceneMic.state !== 'ready') return;
   sceneKeep();
   sceneQuiet();
-  const rec = new (sceneSR())();
-  rec.lang = 'en-US'; rec.interimResults = false; rec.continuous = false;
-  rec.processLocally = true;
-  if (rec.processLocally !== true) { sceneMic = {state: 'none', note: '這台裝置用打字回答。'}; sceneScreen(); return; }
-  let heard = '';
-  const finish = (state, text) => {
-    if (sceneRec !== rec) return;
+  let rec = null, before = '', heard = '', stopping = false, began = 0, quick = 0, late = 0;
+  const me = {
+    stop() {
+      if (stopping) return;
+      stopping = true;
+      sceneMicSay('整理中…');
+      late = setTimeout(() => finish(), 3000);
+      try { rec.stop(); } catch { finish(); }
+    },
+    abort() { clearTimeout(late); clearTimeout(limit); try { rec?.abort(); } catch {} }
+  };
+  const limit = setTimeout(() => me.stop(), SCENE_MIC_MAX * 1000);
+  const finish = (state = 'ready', note = '') => {
+    if (sceneRec !== me) return;
     sceneRec = null;
-    sceneMic = {state, note: text};
-    if (view === 'scene' && scn) sceneScreen();
+    me.abort();
+    sceneMic = {state, note: heard ? '我聽到這句，對的話按「送出」。' : note || '沒聽清楚，再說一次或用打字。'};
+    if (view === 'scene' && scn) { sceneKeep(); sceneScreen(); }
   };
-  rec.onresult = e => {
-    heard = [...e.results].map(r => r[0]?.transcript || '').join(' ').trim();
-    if (heard && scn) { scn.draft = heard; scn.input = 'voice'; }
+  const listen = () => {
+    const r = new (sceneSR())();
+    r.lang = 'en-US'; r.interimResults = false; r.continuous = true;
+    r.processLocally = true;
+    if (r.processLocally !== true) { finish('none', '這台裝置用打字回答。'); return; }
+    rec = r;
+    began = Date.now();
+    let got = false;
+    r.onresult = e => {
+      if (sceneRec !== me || rec !== r) return;
+      const now = [...e.results].map(x => x[0]?.transcript || '').join(' ');
+      const text = (before + ' ' + now).replace(/\s+/g, ' ').trim();
+      if (!text || text === heard) return;
+      got = true;
+      heard = text;
+      if (scn) { scn.draft = heard; scn.input = 'voice'; const box = document.getElementById('sceneInput'); if (box) box.value = heard; }
+    };
+    r.onerror = e => {
+      if (sceneRec !== me || rec !== r) return;
+      if (e.error === 'not-allowed') finish('ready', '麥克風沒有打開，先用打字。');
+      else if (e.error === 'audio-capture') finish('ready', '找不到麥克風，先用打字。');
+      else if (/service-not-allowed|language-not-supported/.test(e.error)) finish('none', '這台裝置用打字回答。');
+    };
+    r.onend = () => {
+      if (sceneRec !== me || rec !== r) return;
+      quick = !got && Date.now() - began < 700 ? quick + 1 : 0;
+      if (stopping || quick >= 4) { finish(); return; }
+      before = heard;
+      listen();
+    };
+    try { r.start(); } catch (error) { console.info('麥克風沒有開始', error); finish('ready', '麥克風沒有打開，先用打字。'); }
   };
-  rec.onerror = e => {
-    if (e.error === 'not-allowed') finish('ready', '麥克風沒有打開，先用打字。');
-    else if (/service-not-allowed|language-not-supported/.test(e.error)) finish('none', '這台裝置用打字回答。');
-    else finish('ready', '沒聽清楚，再說一次或用打字。');
-  };
-  rec.onend = () => finish('ready', heard ? '我聽到這句，對的話按「送出」。' : '沒聽清楚，再說一次或用打字。');
-  sceneRec = rec;
-  sceneMic = {state: 'on', note: '正在聽，請說…'};
+  sceneRec = me;
+  sceneMic = {state: 'on', note: '正在聽，說完請按「說完了」。'};
   sceneScreen();
-  try { rec.start(); } catch (error) { console.info('麥克風沒有開始', error); finish('ready', '麥克風沒有打開，先用打字。'); }
+  listen();
 }
 
 // ---- 畫面
@@ -370,7 +406,7 @@ function sceneMicHTML() {
 }
 function sceneMicNote() {
   const m = sceneMic;
-  if (m.note) return '<p class="scene-small" role="status">' + E(m.note) + '</p>';
+  if (m.note) return '<p class="scene-small" role="status" id="sceneMicNote">' + E(m.note) + '</p>';
   if (m.state === 'loading') return '<p class="scene-small"><span class="scene-wait" aria-hidden="true"></span> <span role="status">英文語音包下載中，先用打字。</span> <span aria-hidden="true">已等 <span id="sceneMicTime">' + sceneMicTime() + '</span></span></p>';
   if (m.state === 'stuck') return '<p class="scene-small" role="status">語音包還沒裝好，先用打字。 ' + btn('再試一次', 'sceneMicInstall()') + '</p><details class="scene-small"><summary>大人看：怎麼裝</summary>用 Chrome 開啟：設定 → 無障礙設定 → 打開「即時字幕」。那裡會下載同一種英文語音檔，下載完回來按「再試一次」。</details>';
   if (m.state === 'download') return '<p class="scene-small">' + (m.ask
