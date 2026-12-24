@@ -4,6 +4,7 @@
 // 說話輸入只用「確定在這台裝置上辨識」的功能（processLocally）；不支援就只留打字，不會改用雲端辨識。
 // 之後如果家長同意接 AI：只要換掉 sceneJudge（輸入：這一題、她說的話；輸出：同樣的結果格式），畫面和紀錄都不用改。
 
+const SCENES_OPEN = false;                         // 封存中（家長 2026-12-24：「先藏起來」）。改成 true 就恢復入口，場景、圖片和紀錄都還在
 let scn = null;                                  // 正在玩的這一次（只在記憶體，重新整理就重新開始）
 let sceneMic = {state: 'none', note: ''};        // none 用打字｜download 可開啟｜loading 下載中｜ready 可說｜on 聽她說
 let sceneFaceTimer = 0, sceneRec = null, sceneTalkToken = 0;
@@ -83,6 +84,7 @@ function sceneJudge(scene, turn, text, ctx, input) {
 
 // ---- 進行
 function sceneStart(id) {
+  if (!SCENES_OPEN) return;
   const scene = sceneGet(id), st = sceneStore(), visit = st.runs.filter(r => r.scene === scene.id && r.done).length + 1;
   const run = {id: crypto.randomUUID(), day: poolDay(missionDate()), scene: scene.id, visit, turns: [], done: false, started: new Date().toISOString(), ended: null};
   scn = {scene, run, ctx: {visit, order: []}, pending: Object.keys(st.review), face: 'hello', served: [], draft: '', input: 'type', said: '', mission: 0, end: false};
@@ -448,6 +450,7 @@ function scenePanel() {
 const sceneBeforeEnglishHub = focusedEnglishHub;
 focusedEnglishHub = function (...args) {
   const html = sceneBeforeEnglishHub(...args);
+  if (!SCENES_OPEN) return html;
   let panel;
   try { panel = scenePanel(); } catch (error) { console.warn('情境對話卡片失敗', error); return html; }
   return html + panel;
