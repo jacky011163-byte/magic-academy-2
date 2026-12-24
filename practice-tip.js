@@ -187,6 +187,8 @@ function practiceTip(subject, part) {
     const set = mathUi.set ? mathSet(mathUi.set) : mathToday(), now = set ? set.questions.map(q => tipKindMath(mathConceptOf(q))) : [];
     kind = tipPick(rows.map(r => now.includes(r.kind) ? r : {...r, kind: null}), date()) || 'ask';
   }
+  // 試做網址在沒有近期錯題的裝置上打開時，先放示範句，家長才看得到樣子；正式網站不會。
+  if (!kind && window.TZ_TRIAL) kind = {chinese: 'shape', english: {words: 'spell', grammar: 'grammar', listen: 'listen'}[part] || 'cross', math: 'figure'}[subject];
   return (kind && TIP_TEXT[subject][kind]) || '';
 }
 
