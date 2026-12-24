@@ -34,12 +34,12 @@ function sceneDist(a, b) {
   return row[b.length];
 }
 function sceneKnown(word) {
-  if (/^\d+$/.test(word) || Object.hasOwn(SCENE_GLOSS, word)) return true;
+  if (/^\d+$/.test(word) || Object.hasOwn(SCENE_GLOSS, word) || (scn?.scene.gloss && Object.hasOwn(scn.scene.gloss, word))) return true;
   try { return !!sceneGlossBase(word).meaning; } catch { return true; }
 }
 // 查不到、但很像這一題要用的字：當作拼字小錯，聽得懂，再提醒正確拼法。
 function sceneSpell(scene, turn, t) {
-  const want = [...new Set(sceneNorm([...scene.menu.map(m => m.en), ...Object.values(turn.words || {}), sceneVal(turn.en, scn?.ctx || {visit: 1, order: []}), 'would please thank large small strawberry chocolate cream taste tastes delicious cookies'].join(' ')).split(' '))].filter(w => w.length >= 4);
+  const want = [...new Set(sceneNorm([...scene.menu.map(m => m.en), ...Object.values(turn.words || {}), sceneVal(turn.en, scn?.ctx || {visit: 1, order: []}), scene.spell || ''].join(' ')).split(' '))].filter(w => w.length >= 4);
   const notes = [];
   const out = t.split(' ').map(w => {
     if (w.length < 4 || want.includes(w) || sceneKnown(w)) return w;
@@ -51,7 +51,7 @@ function sceneSpell(scene, turn, t) {
   return {text: out, notes};
 }
 function sceneHit(re, t, ctx) { return typeof re === 'function' ? re(t, ctx) : re.exec(t); }
-function sceneSaid(say, ctx) { return say && {en: sceneVal(say.en, ctx), zh: sceneVal(say.zh, ctx), care: !!sceneVal(say.care, ctx)}; }
+function sceneSaid(said, ctx) { const say = sceneVal(said, ctx); return say && {en: sceneVal(say.en, ctx), zh: sceneVal(say.zh, ctx), care: !!sceneVal(say.care, ctx)}; }
 // 結果 kind：ok 說得通｜fix 確定要改｜ask 她反問，店員回答後再問｜zh 有中文｜open 網站不確定｜unclear 沒聽懂｜empty 沒寫
 function sceneJudge(scene, turn, text, ctx, input) {
   const zh = [...new Set(String(text).match(/[\u3400-\u9fff\uf900-\ufaff]+/g) || [])];
@@ -66,18 +66,18 @@ function sceneJudge(scene, turn, text, ctx, input) {
   const spell = sceneSpell(scene, turn, sceneNorm(text)), t = spell.text;
   if (!t) return {kind: 'empty'};
   const base = {t, spell: input === 'voice' ? [] : spell.notes};
-  for (const a of turn.asks || []) if (sceneHit(a.re, t, ctx)) return {...base, kind: 'ask', say: sceneSaid(a, ctx)};
+  for (const a of turn.asks || []) if (sceneHit(a.re, t, ctx)) return {...base, kind: 'ask', say: sceneSaid(a, ctx), set: a.set};
   const parts = String(text).split(/[.!?,;\n]+/).map(sceneNorm).filter(Boolean);
   for (const f of turn.fixes || []) {
     if (f.when && !f.when(ctx)) continue;                      // 只在某種問法才算錯
     if (f.typed && input === 'voice') continue;                // 聽寫常把 iced 寫成 ice，不算她錯
-    const m = f.part ? parts.map(x => f.re.exec(x)).find(Boolean) : f.re.exec(t);
-    if (m) return {...base, kind: 'fix', fix: f, clue: sceneVal(f.clue, ctx, m), full: sceneVal(f.full, ctx, m)};
+    const m = f.part ? parts.map(x => f.re.exec(x)).find(Boolean) : sceneHit(f.re, t, ctx);
+    if (m) return {...base, kind: 'fix', fix: f, clue: sceneVal(f.clue, ctx, m), full: sceneVal(f.full, ctx, m), say: f.say && {en: sceneVal(f.say.en, ctx, m), zh: sceneVal(f.say.zh, ctx, m)}};
   }
   if (turn.off && turn.off.re(t, ctx)) return {...base, kind: 'ask', say: sceneSaid(turn.off, ctx)};
   for (const o of turn.ok || []) if (sceneHit(o.re, t, ctx)) return {...base, kind: 'ok', ok: o};
   const words = t.split(' ');
-  if (turn.open && words.length >= 3 && words.filter(sceneKnown).length / words.length >= .7) return {...base, kind: 'open'};
+  if ((typeof turn.open === 'function' ? turn.open(t) : turn.open) && words.length >= 3 && words.filter(sceneKnown).length / words.length >= .7) return {...base, kind: 'open'};
   return {...base, kind: 'unclear'};
 }
 
@@ -85,7 +85,7 @@ function sceneJudge(scene, turn, text, ctx, input) {
 function sceneStart(id) {
   const scene = sceneGet(id), st = sceneStore(), visit = st.runs.filter(r => r.scene === scene.id && r.done).length + 1;
   const run = {id: crypto.randomUUID(), day: poolDay(missionDate()), scene: scene.id, visit, turns: [], done: false, started: new Date().toISOString(), ended: null};
-  scn = {scene, run, ctx: {visit, order: []}, pending: Object.keys(st.review), face: 'hello', served: [], draft: '', input: 'type', said: '', mission: 0, end: false};
+  scn = {scene, run, ctx: {visit, order: []}, pending: Object.keys(st.review).filter(k => Object.hasOwn(scene.turns, k)), face: 'hello', served: [], draft: '', input: 'type', said: '', mission: 0, end: false};
   scn.poses = [...Object.values(scene.art), ...scene.menu.flatMap(m => [m.pic, m.plain])].filter(x => typeof x === 'string').map(x => Object.assign(new Image(), {src: sceneSrc(x)}));   // 先載好，換姿勢才不會閃
   sceneAsk(scene.first, null);
   page('scene');
@@ -130,12 +130,13 @@ function sceneSend() {
     sceneScreen(); return;
   }
   if (res.kind === 'ask') {
+    res.set?.(scn.ctx, res.t);
     Object.assign(scn, {face: 'hello', line: sceneAgainLine(res.say), draft: '', zh: false, clue: spell});
     sceneScreen(); sceneSay(); return;
   }
   if (res.kind === 'ok' || res.kind === 'open') {
     res.ok?.set?.(scn.ctx, res.t);
-    const react = res.kind === 'open' ? {en: 'Oh, I see! Thank you for telling me.', zh: '喔，原來如此！謝謝你告訴我。'} : sceneSaid(res.ok.say, scn.ctx);
+    const react = res.kind === 'open' ? turn.openSay || {en: 'Oh, I see! Thank you for telling me.', zh: '喔，原來如此！謝謝你告訴我。'} : sceneSaid(res.ok.say, scn.ctx);
     const good = [res.kind === 'open' ? '這句網站不確定對不對，會留給大人看。' : '', spell].filter(Boolean);
     sceneDone(res.kind === 'open' ? 'open' : scn.model ? 'model' : scn.fix ? 'fixed' : 'ok', react, good.join('　'), {t: res.t, open: res.kind === 'open'});
     return;
@@ -145,7 +146,7 @@ function sceneSend() {
   scn.face = 'think';
   if (res.kind === 'fix') scn.fix = {id: res.fix.id, label: res.fix.label};
   const say = scn.tries > 1 ? 'model' : res.kind;
-  scn.line = say === 'model' ? scn.scene.again.model : sceneAgainLine(scn.scene.again[say]);
+  scn.line = say === 'model' ? scn.scene.again.model : sceneAgainLine(res.say || scn.scene.again[say]);
   scn.zh = false;
   if (scn.tries > 1) Object.assign(scn, {face: 'hello', model: sceneModel(res.t)});
   scn.clue = res.kind === 'fix' ? (scn.tries > 1 && res.full ? res.full : res.clue) : sceneVal(turn.clue, scn.ctx);
@@ -256,10 +257,10 @@ function sceneSettle() {
 function sceneVoice(lines) {
   if (typeof listenSpeechOK !== 'function' || !listenSpeechOK()) return;
   sceneQuiet();
-  const token = sceneTalkToken, voice = listenVoices().W, luna = on => { if (token === sceneTalkToken) sceneTalking(on); };
+  const pitch = scn?.scene.pitch || 1.15, token = sceneTalkToken, voice = listenVoices().W, luna = on => { if (token === sceneTalkToken) sceneTalking(on); };
   lines.filter(Boolean).forEach((text, i, all) => {
     const u = new SpeechSynthesisUtterance(text.replace(/café/gi, 'cafe'));
-    u.lang = 'en-US'; u.rate = .85; u.pitch = 1.15;
+    u.lang = 'en-US'; u.rate = .85; u.pitch = pitch;
     if (voice) u.voice = voice;
     u.onstart = () => luna(true);
     u.onend = u.onerror = () => { if (i === all.length - 1) luna(false); };
@@ -330,7 +331,8 @@ function sceneMicStart() {
 // ---- 畫面
 const sceneGlossBase = tapWordGloss;
 tapWordGloss = function (word) {
-  const key = wordKey(word), hit = view === 'scene' && Object.hasOwn(SCENE_GLOSS, key) && SCENE_GLOSS[key];
+  const key = wordKey(word), own = scn?.scene.gloss || {};
+  const hit = view === 'scene' && (Object.hasOwn(own, key) ? own[key] : Object.hasOwn(SCENE_GLOSS, key) && SCENE_GLOSS[key]);
   return hit ? {base: key, meaning: hit} : sceneGlossBase(word);
 };
 function sceneTapWord(el) {
@@ -360,11 +362,11 @@ function sceneMicNote() {
 function sceneScreen() {
   if (!scn) { view = 'daily'; return sceneRenderBase(); }
   const sc = scn.scene, turn = sceneTurn(), art = sc.art, total = sc.missions.length, doneN = scn.end ? total : scn.mission;
-  const menu = '<div class="scene-menu"><b>MENU</b>' + sc.menu.map(m => '<button type="button" onclick="sceneMenu(\'' + m.id + '\')"><span>' + (m.pic ? '<img src="' + sceneSrc(m.pic) + '" alt="">' : m.icon + ' ') + E(m.en) + '</span><small>' +
+  const menu = sc.board ? sc.board(scn) : '<div class="scene-menu"><b>MENU</b>' + sc.menu.map(m => '<button type="button" onclick="sceneMenu(\'' + m.id + '\')"><span>' + (m.pic ? '<img src="' + sceneSrc(m.pic) + '" alt="">' : m.icon + ' ') + E(m.en) + '</span><small>' +
     (scn.menuZh === m.id ? E(m.zh) : m.price + ' 元') + '</small></button>').join('') + '</div>';
   const held = scn.hold ? scn.served.findIndex(x => x.id === scn.hold) : -1;
   const onCounter = scn.served.filter((x, i) => i !== held).map(x => '<img src="' + sceneSrc(x.pic) + '" alt="">').join('');
-  const stage = '<div class="scene-stage" style="--bg:url(\'' + sceneSrc(art.bg) + '\');--part:' + art.counter + '">' +
+  const stage = '<div class="scene-stage' + (sc.look ? ' scene-' + sc.look : '') + '" style="--bg:url(\'' + sceneSrc(art.bg) + '\');--part:' + art.counter + '">' +
     '<div class="scene-bubble"><b>' + E(sc.name) + '</b><p lang="en">' + sceneWords(scn.line.en) + '</p>' + (scn.zh ? '<p class="scene-zh">' + E(scn.line.zh) + '</p>' : '') + '</div>' +
     '<div class="scene-room">' + menu + '<img id="sceneLuna" class="scene-luna" src="' + sceneSrc(art.hello) + '" alt="' + E(sc.nameZh) + '"></div>' +
     '<div class="scene-counter"><span aria-hidden="true">' + onCounter + '</span></div></div>';
@@ -431,18 +433,19 @@ render = function () {
     '.scene-luna{height:calc(100% - var(--size)*var(--part) + var(--down) + 34px);margin-bottom:calc(var(--size)*var(--part) - var(--down) - 34px);max-width:54%;object-fit:contain;object-position:bottom;transform-origin:bottom;animation:sceneIdle 4s ease-in-out infinite}.scene-luna.talk{animation:sceneTalk .5s ease-in-out infinite}' +
     '@keyframes sceneIdle{50%{transform:translateY(3px)}}@keyframes sceneTalk{50%{transform:translateY(-4px) rotate(.6deg)}}@media(prefers-reduced-motion:reduce){.scene-luna,.scene-luna.talk{animation:none}}' +
     '.scene-counter{position:absolute;z-index:2;left:0;right:0;bottom:0;height:calc(var(--size)*var(--part) - var(--down));background:var(--bg) left bottom calc(-1*var(--down))/auto var(--size) no-repeat}.scene-counter span{position:absolute;left:4%;right:42%;bottom:18px;display:flex;justify-content:center;align-items:flex-end;gap:10px}.scene-counter img{flex:0 1 74px;min-width:0;width:74px;height:auto;filter:drop-shadow(0 5px 4px #0006)}.scene-menu span{display:flex;align-items:center;gap:.4em}.scene-menu img{width:34px;height:34px;object-fit:contain}' +
+    '.scene-town{background:var(--bg) left bottom calc(-1*var(--down))/auto var(--size) no-repeat,linear-gradient(#a5d3ec,#cfc2ac)}.scene-talk .town-map{background:#f3ead2;color:#4a3a26;width:min(50%,330px);margin-bottom:84px}.town-grid{position:relative;height:236px;border-radius:6px;background:#cfe3bd;overflow:hidden}.town-grid svg{position:absolute;inset:0;width:100%;height:100%}.town-road{stroke:#fffaf0;stroke-width:20;fill:none}.town-line{stroke:#d9c9a8;stroke-width:1.5;stroke-dasharray:6 5;fill:none}.town-route{stroke:#d2452f;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;fill:none}.scene-talk .town-map .town-grid button{position:absolute;width:42%;height:12.5%;box-sizing:border-box;padding:0 2px;display:flex;flex-wrap:nowrap;align-items:center;justify-content:center;gap:3px;background:#fffdf6;border:1px solid #b9a57e;font-size:.82em;line-height:1.05;text-align:center}.town-grid i{font-style:normal}.scene-talk .town-map .town-left{left:2%}.scene-talk .town-map .town-right{right:2%}.scene-talk .town-map .town-r1{top:3%}.scene-talk .town-map .town-r2{top:32%}.scene-talk .town-map .town-r3{top:47%}.scene-talk .town-map .town-r4{top:72%}.scene-talk .town-map .town-grid .town-goal{background:#ffe08a;border:2px solid #d2452f;font-weight:700}.town-start{position:absolute;left:50%;bottom:0;transform:translateX(-50%);color:#d2452f;font-size:1.25em;line-height:1}' +
     '.scene-answer{display:flex;gap:.5em;margin-top:.8em}.scene-answer input{flex:1;min-width:0;box-sizing:border-box;font-size:1.15em;padding:.5em .7em;border-radius:10px}.scene-answer button{white-space:nowrap}.scene-on{background:#c0392b!important;color:#fff!important}' +
     '.scene-note,.scene-good{margin:.7em 0 0;padding:.4em .8em;border-left:4px solid #e0a030;background:rgba(224,160,48,.1);border-radius:6px}.scene-good{border-color:#4a9a5a;background:rgba(74,154,90,.1)}.scene-note p{margin:.3em 0}.scene-us{border-color:#4a7ab8;background:rgba(74,122,184,.12)}.scene-us-line{font-size:1.25em}.scene-us-top{font-weight:700;color:#2f5f9e}.scene-talk .scene-good small{color:inherit;opacity:1;font-size:.95em}' +
     '.scene-tools{display:flex;flex-wrap:wrap;gap:.5em;align-items:center;margin:.8em 0 0}.scene-small{font-size:.9em;opacity:.85;margin:.5em 0 0}' +
-    '@media(max-width:560px){.scene-stage{--size:460px;--down:64px}.scene-room{height:320px;padding:0 0 0 8px}.scene-bubble{margin:10px 10px 0}.scene-bubble p{font-size:1.15em}.scene-menu{width:50%;font-size:.8em;margin-bottom:80px;padding:5px;gap:3px;border-width:4px}.scene-talk .scene-menu button{padding:3px 6px}.scene-luna{max-width:52%}.scene-counter span{bottom:12px;gap:6px}.scene-counter img{width:52px;flex-basis:52px}.scene-menu img{width:24px;height:24px}}';
+    '@media(max-width:560px){.scene-stage{--size:460px;--down:64px}.scene-room{height:320px;padding:0 0 0 8px}.scene-bubble{margin:10px 10px 0}.scene-bubble p{font-size:1.15em}.scene-menu{width:50%;font-size:.8em;margin-bottom:80px;padding:5px;gap:3px;border-width:4px}.scene-talk .scene-menu button{padding:3px 6px}.scene-luna{max-width:52%}.scene-counter span{bottom:12px;gap:6px}.scene-counter img{width:52px;flex-basis:52px}.scene-menu img{width:24px;height:24px}.scene-talk .town-map{width:64%;margin-bottom:70px;padding:6px}.town-grid i{display:none}.town-grid{height:196px}.scene-town .scene-luna{max-width:38%}.scene-talk .town-map .town-grid button{padding:0;width:44.5%;font-size:.92em;letter-spacing:-.02em}.scene-talk .town-map .town-grid .town-goal{font-weight:400}}';
   document.head.appendChild(s);
 })();
 
 // ---- 首頁：英文那一頁的「情境對話」一格，放最下面（家長 12/23；不算進每日完成、不給獎勵）
 function scenePanel() {
-  const today = sceneStore().runs.filter(r => r.done && r.day === poolDay(missionDate())).length;
+  const played = id => sceneStore().runs.filter(r => r.done && r.scene === id && r.day === poolDay(missionDate())).length;
   return '<section class="panel focus-daily" aria-label="情境對話"><div class="focus-task-grid"><h2 class="uf-title">💬 情境對話</h2>' +
-    SCENES.map(sc => '<article class="focus-task" data-task-state="waiting"><div class="focus-task-info"><div class="focus-task-title"><h2>' + sc.icon + ' ' + E(sc.title) + '</h2></div><p class="focus-quiet">約 ' + sc.minutes + ' 分鐘' +
+    SCENES.map(sc => [sc, played(sc.id)]).map(([sc, today]) => '<article class="focus-task" data-task-state="waiting"><div class="focus-task-info"><div class="focus-task-title"><h2>' + sc.icon + ' ' + E(sc.title) + '</h2></div><p class="focus-quiet">約 ' + sc.minutes + ' 分鐘' +
       (today ? ' · 今天玩了 ' + today + ' 次' : '') + '</p></div><div class="focus-task-actions">' + focusButton(today ? '再玩一次' : '開始', "sceneStart('" + sc.id + "')") + '</div></article>').join('') + '</div></section>';
 }
 const sceneBeforeEnglishHub = focusedEnglishHub;
