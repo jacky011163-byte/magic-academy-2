@@ -5,7 +5,7 @@
 // 之後如果家長同意接 AI：只要換掉 sceneJudge（輸入：這一題、她說的話；輸出：同樣的結果格式），畫面和紀錄都不用改。
 
 let scn = null;                                  // 正在玩的這一次（只在記憶體，重新整理就重新開始）
-let sceneMic = {state: 'none', note: ''};        // none 用打字｜download 可開啟｜loading 下載中｜ready 可說｜on 聽她說
+let sceneMic = {state: 'none', note: ''};        // none 用打字｜download 可開啟｜loading 下載中｜stuck 等太久或沒裝好｜ready 可說｜on 聽她說
 let sceneFaceTimer = 0, sceneRec = null, sceneTalkToken = 0;
 
 function sceneStore() { return S.sceneTalk || (S.sceneTalk = {version: 1, runs: [], review: {}}); }
@@ -286,15 +286,34 @@ async function sceneMicCheck() {
 }
 // 下載英文語音包會用到裝置空間，所以一定要大人按了才開始。
 function sceneMicAsk() { sceneKeep(); sceneMic.ask = !sceneMic.ask; sceneScreen(); }
-async function sceneMicInstall() {
-  sceneKeep();
-  sceneMic = {state: 'loading', note: ''};
-  sceneScreen();
-  let ok = false;
-  try { ok = await sceneSR().install({langs: ['en-US'], processLocally: true}); } catch (error) { console.info('英文語音包沒有裝好', error); }
-  sceneMic = ok ? {state: 'ready', note: ''} : {state: 'none', note: '這台裝置現在開不了說話，先用打字。'};
+// 瀏覽器不會回報下載進度，有時也一直不回答：畫面顯示已等多久，每 5 秒自己查一次，等超過 SCENE_MIC_WAIT 秒就說清楚並讓大人再試。
+const SCENE_MIC_WAIT = 90;
+let sceneMicTimer = 0;
+function sceneMicSet(next) {
+  if (!['loading', 'stuck'].includes(sceneMic.state)) return;
+  if (next.state !== 'loading') { clearInterval(sceneMicTimer); sceneMicTimer = 0; }
+  sceneMic = {note: '', ...next};
   if (view === 'scene' && scn) { sceneKeep(); sceneScreen(); }
 }
+function sceneMicInstall() {
+  sceneKeep();
+  const since = Date.now(), options = {langs: ['en-US'], processLocally: true};
+  sceneMic = {state: 'loading', note: '', since};
+  sceneScreen();
+  clearInterval(sceneMicTimer);
+  let ticks = 0;
+  sceneMicTimer = setInterval(() => {
+    const el = document.getElementById('sceneMicTime');
+    if (el) el.textContent = sceneMicTime();
+    if (Date.now() - since >= SCENE_MIC_WAIT * 1000) return sceneMicSet({state: 'stuck'});
+    if (++ticks % 5 === 0) Promise.resolve(sceneSR().available(options)).then(r => { if (r === 'available') sceneMicSet({state: 'ready'}); }, () => {});
+  }, 1000);
+  // 晚一點才裝好也算：不管還在等或已經提示過，裝好就直接打開「說」。
+  return Promise.resolve().then(() => sceneSR().install(options)).then(ok => {
+    if (ok) sceneMicSet({state: 'ready'}); else if (sceneMic.since === since) sceneMicSet({state: 'stuck'});
+  }, error => { console.info('英文語音包沒有裝好', error); if (sceneMic.since === since) sceneMicSet({state: 'stuck'}); });
+}
+function sceneMicTime() { const s = Math.max(0, Math.round((Date.now() - (sceneMic.since || Date.now())) / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 function sceneMicStop() { if (sceneRec) { const r = sceneRec; sceneRec = null; try { r.abort(); } catch {} } if (sceneMic.state === 'on') sceneMic = {state: 'ready', note: ''}; }
 function sceneMicStart() {
   if (sceneMic.state === 'on') { try { sceneRec?.stop(); } catch {} return; }
@@ -352,7 +371,8 @@ function sceneMicHTML() {
 function sceneMicNote() {
   const m = sceneMic;
   if (m.note) return '<p class="scene-small" role="status">' + E(m.note) + '</p>';
-  if (m.state === 'loading') return '<p class="scene-small" role="status">英文語音包下載中，先用打字。</p>';
+  if (m.state === 'loading') return '<p class="scene-small"><span class="scene-wait" aria-hidden="true"></span> <span role="status">英文語音包下載中，先用打字。</span> <span aria-hidden="true">已等 <span id="sceneMicTime">' + sceneMicTime() + '</span></span></p>';
+  if (m.state === 'stuck') return '<p class="scene-small" role="status">語音包還沒裝好，先用打字。 ' + btn('再試一次', 'sceneMicInstall()') + '</p><details class="scene-small"><summary>大人看：怎麼裝</summary>用 Chrome 開啟：設定 → 無障礙設定 → 打開「即時字幕」。那裡會下載同一種英文語音檔，下載完回來按「再試一次」。</details>';
   if (m.state === 'download') return '<p class="scene-small">' + (m.ask
     ? '第一次要請大人按：會在這台電腦下載英文語音包，聲音只在電腦裡辨識。 ' + btn('大人按：下載', 'sceneMicInstall()') + ' ' + btn('先不要', 'sceneMicAsk()')
     : btn('🎤 開啟說話', 'sceneMicAsk()')) + '</p>';
@@ -436,6 +456,7 @@ render = function () {
     '.scene-town{background:var(--bg) left bottom calc(-1*var(--down))/auto var(--size) no-repeat,linear-gradient(#a5d3ec,#cfc2ac)}.scene-talk .town-map{background:#f3ead2;color:#4a3a26;width:min(50%,330px);margin-bottom:84px}.town-grid{position:relative;height:236px;border-radius:6px;background:#cfe3bd;overflow:hidden}.town-grid svg{position:absolute;inset:0;width:100%;height:100%}.town-road{stroke:#fffaf0;stroke-width:20;fill:none}.town-line{stroke:#d9c9a8;stroke-width:1.5;stroke-dasharray:6 5;fill:none}.town-route{stroke:#d2452f;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;fill:none}.scene-talk .town-map .town-grid button{position:absolute;width:42%;height:12.5%;box-sizing:border-box;padding:0 2px;display:flex;flex-wrap:nowrap;align-items:center;justify-content:center;gap:3px;background:#fffdf6;border:1px solid #b9a57e;font-size:.82em;line-height:1.05;text-align:center}.town-grid i{font-style:normal}.scene-talk .town-map .town-left{left:2%}.scene-talk .town-map .town-right{right:2%}.scene-talk .town-map .town-r1{top:3%}.scene-talk .town-map .town-r2{top:32%}.scene-talk .town-map .town-r3{top:47%}.scene-talk .town-map .town-r4{top:72%}.scene-talk .town-map .town-grid .town-goal{background:#ffe08a;border:2px solid #d2452f;font-weight:700}.town-start{position:absolute;left:50%;bottom:0;transform:translateX(-50%);color:#d2452f;font-size:1.25em;line-height:1}' +
     '.scene-answer{display:flex;gap:.5em;margin-top:.8em}.scene-answer input{flex:1;min-width:0;box-sizing:border-box;font-size:1.15em;padding:.5em .7em;border-radius:10px}.scene-answer button{white-space:nowrap}.scene-on{background:#c0392b!important;color:#fff!important}' +
     '.scene-note,.scene-good{margin:.7em 0 0;padding:.4em .8em;border-left:4px solid #e0a030;background:rgba(224,160,48,.1);border-radius:6px}.scene-good{border-color:#4a9a5a;background:rgba(74,154,90,.1)}.scene-note p{margin:.3em 0}.scene-us{border-color:#4a7ab8;background:rgba(74,122,184,.12)}.scene-us-line{font-size:1.25em}.scene-us-top{font-weight:700;color:#2f5f9e}.scene-talk .scene-good small{color:inherit;opacity:1;font-size:.95em}' +
+    '.scene-wait{display:inline-block;width:1em;height:1em;border:.18em solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-.15em;animation:sceneSpin 1s linear infinite}@keyframes sceneSpin{to{transform:rotate(1turn)}}' +
     '.scene-tools{display:flex;flex-wrap:wrap;gap:.5em;align-items:center;margin:.8em 0 0}.scene-small{font-size:.9em;opacity:.85;margin:.5em 0 0}' +
     '@media(max-width:560px){.scene-stage{--size:460px;--down:64px}.scene-room{height:320px;padding:0 0 0 8px}.scene-bubble{margin:10px 10px 0}.scene-bubble p{font-size:1.15em}.scene-menu{width:50%;font-size:.8em;margin-bottom:80px;padding:5px;gap:3px;border-width:4px}.scene-talk .scene-menu button{padding:3px 6px}.scene-luna{max-width:52%}.scene-counter span{bottom:12px;gap:6px}.scene-counter img{width:52px;flex-basis:52px}.scene-menu img{width:24px;height:24px}.scene-talk .town-map{width:64%;margin-bottom:70px;padding:6px}.town-grid i{display:none}.town-grid{height:196px}.scene-town .scene-luna{max-width:38%}.scene-talk .town-map .town-grid button{padding:0;width:44.5%;font-size:.92em;letter-spacing:-.02em}.scene-talk .town-map .town-grid .town-goal{font-weight:400}}';
   document.head.appendChild(s);
