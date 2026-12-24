@@ -52,13 +52,13 @@ const MATH_GEN = [
       tip: '分針每分鐘 6 度；時針每小時 30 度、每分鐘還會走 0.5 度。兩針相差的度數大於 180 度時，要用 360 去減，取比較小的角。', steps: [`分針在 6×${m}＝${A} 度（從 12 開始算）。`, `時針在 30×${h}＋0.5×${m}＝${B} 度。`, `相差 ${Math.abs(A - B)} 度${Math.abs(A - B) > 180 ? `，大於 180，取 360−${Math.abs(A - B)}＝${c} 度` : ''}。`],
       read: {ask: ['兩針夾角（較小的角）幾度', '分針走了幾格', '現在是幾點幾分'], key: [`時針不是停在 ${h}，也往前走了`, '時針停在整點上', '分針每分鐘走 1 度']}};
   }},
-  {unit: 'U26 分數和差', concept: '分數和差', skill: '和與比：求較大數', make(R) {
-    const [p, q] = R.pick([[2, 3], [3, 4], [3, 5], [4, 5], [5, 7], [2, 5]]), u = R.int(10, 40), S = (p + q) * u;
-    return {stem: `兩個數的和是 ${S}，較小數除以較大數，化簡後是 ${p}/${q}。請問**較大數**是多少？`, parts: [{label: '較大數', answer: q * u}],
-      tip: '小÷大＝p/q：小的占 p 份、大的占 q 份。', steps: [`小的 ${p} 份、大的 ${q} 份，共 ${p + q} 份。`, `1 份＝${S}÷${p + q}＝${u}。`, `較大數＝${q}×${u}＝${q * u}。`],
-      read: {ask: ['較大的數是多少', '較小的數是多少', '兩數相差多少'], key: [`小的占 ${p} 份、大的占 ${q} 份`, `大的占 ${p} 份、小的占 ${q} 份`, `兩數相差 ${p} 份`]}};
+  {unit: 'U26 分數和差', concept: '分數和差', skill: '和與比：看清楚求較大還是較小', make(R) {
+    const [p, q] = R.pick([[2, 3], [3, 4], [3, 5], [4, 5], [5, 7], [2, 5]]), u = R.int(10, 40), S = (p + q) * u, big = R.next() < 0.5, ask = big ? '較大數' : '較小數', n = big ? q : p;
+    return {stem: `兩個數的和是 ${S}，較小數除以較大數，化簡後是 ${p}/${q}。請問**${ask}**是多少？`, parts: [{label: ask, answer: n * u}],
+      tip: `小÷大＝${p}/${q}：小的占 ${p} 份、大的占 ${q} 份。先算 1 份，再看清楚題目求哪一個。`, steps: [`小的 ${p} 份、大的 ${q} 份，共 ${p + q} 份。`, `1 份＝${S}÷${p + q}＝${u}。`, `題目求${ask}：${n}×${u}＝${n * u}。`, `檢查：${p * u}＋${q * u}＝${S} ✓。`],
+      read: {ask: [big ? '較大的數是多少' : '較小的數是多少', big ? '較小的數是多少' : '較大的數是多少', '兩數相差多少'], key: [`小的占 ${p} 份、大的占 ${q} 份`, `大的占 ${p} 份、小的占 ${q} 份`, `兩數相差 ${p} 份`]}};
   }},
-  {unit: 'U28 相對速度', concept: '相對速度', skill: '流水：看清楚問船速還是水速', make(R) {
+  {unit: 'U28 流水', concept: '船速和水速', skill: '流水：看清楚問船速還是水速', make(R) {
     const b = R.int(12, 30), w = R.int(2, 6), boat = R.next() < 0.5, ask = boat ? '船速' : '水速';
     return {stem: `一艘船順流每小時行 ${b + w} 公里，逆流每小時行 ${b - w} 公里。請問${boat ? '這艘船在靜水中的**船速**' : '**水流的速度**'}是每小時幾公里？`, parts: [{label: ask, answer: boat ? b : w, unit: '公里'}],
       tip: '順流＝船速＋水速，逆流＝船速−水速。', steps: ['順流＝船速＋水速；逆流＝船速−水速。', boat ? `船速＝(${b + w}＋${b - w})÷2＝${b} 公里。` : `水速＝(${b + w}−${b - w})÷2＝${w} 公里。`],
@@ -364,8 +364,11 @@ const MATH_GEN = [
   }}
 
 ];
-// 家長 12/19：以下觀念優先複習（後 8 個是 12/19 再加的）。from 起每天先排還沒練過的（一天最多 3 題，排在回測之後、補滿 5 題為止），練過以後也比較常出。
-const MATH_PRIORITY = {from: '2026-12-20', perDay: 3, perRound: 1, bonus: 4, concepts: ['相遇追及', '分數裂項', '路徑數', '人數問題', '分數應用', '時鐘快慢', '濃度', '賺賠', '表面積與體積', '機率', '百分比', '平均', '看錯除法', '因數', '容斥', '速度比', '三角形三邊', '和差問題', '四邊形性質', '多邊形內角和', '小數乘法', '速度時間反比', '環形跑道', '公因數']};
+// 優先複習的觀念，分批列：from＝哪一天起要做過一次。最新一批排最前面；做對的 14 天後再確認一次，做錯的 3、14 天後換數字再考（見 math-daily.js mathPlan）。
+const MATH_PRIORITY = [
+  {from: '2026-12-24', concepts: ['剪掉後的面積', '排成一列', '放大縮小圖', '相鄰和不相鄰', '比例尺大小', '分類搭配', '切正方體', '輪流做工程', '無蓋盒子容積', '賺賠反推成本', '斜邊估算', '賺率和賠率', '面積單位換算', '同售價一賺一賠', '邊長比和面積比', '三角形數', '比例尺', '分數除法', '分數連除', '分數小數比大小', '百分率和個數', '連乘的質因數', '分數巧算', '船速和水速', '分數和差', '速度時間反比', '合買分攤', '聯立方程式', '加入一個數的平均', '雞兔']},
+  {from: '2026-12-20', concepts: ['相遇追及', '分數裂項', '路徑數', '人數問題', '分數應用', '時鐘快慢', '濃度', '賺賠', '表面積與體積', '機率', '百分比', '平均', '看錯除法', '因數', '容斥', '速度比', '三角形三邊', '和差問題', '四邊形性質', '多邊形內角和', '小數乘法', '速度時間反比', '環形跑道', '公因數']}
+];
 function gcdM(a, b) { return b ? gcdM(b, a % b) : a; }
 // 選擇題選項打亂：第 0 個是正解，回傳打亂後的選項和正解位置。
 function mathShuffle(R, arr) { const o = arr.map((x, i) => [x, i]); for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(R.next() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return {opts: o.map(x => x[0]), ans: o.findIndex(x => x[1] === 0)}; }
@@ -385,5 +388,5 @@ function mathTemplatesFor(concept, unit) {
 function mathMakeQ(tpl, seed, id, extra) {
   const o = tpl.make(mathRng(seed));
   return Object.assign({id, unit: tpl.unit, concept: tpl.concept, skill: tpl.skill, level: '標準', type: 'fill',
-    stem: o.stem, parts: o.parts, tip: o.tip, steps: o.steps, read: o.read, source: '自編（換數字）'}, o.opts ? {type: 'choice', opts: o.opts, ans: o.ans, parts: []} : null, extra || {});
+    stem: o.stem, parts: o.parts, tip: o.tip, steps: o.steps, read: o.read, source: '自編（換數字）'}, o.fig ? {fig: o.fig} : null, o.opts ? {type: 'choice', opts: o.opts, ans: o.ans, parts: []} : null, extra || {});
 }
