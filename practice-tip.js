@@ -153,6 +153,7 @@ function tipRowsEnglish() {
       out.push({kind: tipKindReading(x.subSkill || x.family), part: 'read', ok: !!x.correct, day: r.date, time: x.time || ''});
     }
   }
+  for (const run of (S.pairRead && S.pairRead.runs) || []) for (const x of run.rows || []) out.push({kind: 'cross', part: 'read', ok: !!x.correct, day: run.day, time: x.time || ''});
   for (const r of (S.geptListening && S.geptListening.runs) || [])
     for (const x of r.rows || []) if (x.attempt === 1) out.push({kind: 'listen', part: 'listen', ok: !!x.correct, day: r.day, time: x.time || ''});
   return out;
@@ -187,7 +188,7 @@ function tipMathToday() {
 }
 function practiceTip(subject, part) {
   let rows = subject === 'chinese' ? tipRowsChinese() : subject === 'english' ? tipRowsEnglish() : tipRowsMath();
-  if (part) rows = rows.filter(r => r.part === part);
+  if (part) rows = rows.filter(r => part === 'pair' ? r.kind === 'cross' : r.part === part); // 跨句短文只看跨句題
   let kind = tipPick(rows, date());
   if (subject === 'math' && kind) { // 數學只提醒今天這組真的會遇到的題型；都沒有就用通用句
     const now = tipMathToday();
@@ -213,6 +214,7 @@ function tipWhere() {
     return ['english', a.zone === 1 ? 'words' : 'grammar'];
   }
   if (view === 'reading') { const r = initCampaign().reading; return r && !r.complete && !r.rows.length ? ['english', 'read'] : null; }
+  if (view === 'pairRead') { const r = pairRun(); return r && !r.complete && !r.rows.length ? ['english', 'pair'] : null; }
   if (view === 'listen') { const r = listenCurrent(); return r && !r.rows.length ? ['english', 'listen'] : null; }
   if (view === 'cnQuiz') { const r = cnState().active; return r && !r.rows.length && !r.pos && r.cn40Scope !== 'placement' ? ['chinese'] : null; }
   return null;
