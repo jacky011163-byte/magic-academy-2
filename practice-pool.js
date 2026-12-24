@@ -29,6 +29,26 @@ const poolRetestDay = () => false;
 // 練習卷錯題換句（家長 12/16 選擇混著出）：每回到期複習最多 2 題，其餘照原本順序。
 const POOL_PAPER_MISTAKES_PER_ROUND = 2;
 const poolPaperMistake = q => /^t\d{4}-w/.test(q?.family||'');
+// 練習卷錯題什麼時候算練完、下一句輪到誰（2026-12-24 修正：以前答對也不會離開，同樣兩三句一直重出，後面的句子輪不到）。
+// 沒看提示第一次就答對＝這一句練完；答錯的句子先換同觀念還沒出過的句子，都出過了才回來，而且隔 3 天以上。
+const POOL_PAPER_RETRY_DAYS = 3;
+function poolPaperTurn(pool, day, evidence) {
+  const rows=id=>evidence.filter(r=>r.poolItemId===id&&(r.attempt??1)===1&&(r.poolRevision??1)>=(pool.requeued?.[id]||1));
+  const paper=poolItems(pool).filter(poolPaperMistake), last=new Map(paper.map(q=>[q.itemId,rows(q.itemId).at(-1)]));
+  const unseen=q=>!last.get(q.itemId), done=r=>r.correct===true&&!['hint','word_hint'].includes(r.help);
+  const siblings=q=>paper.filter(x=>x.family===q.family&&x.itemId!==q.itemId);
+  return {
+    due(q) {
+      const r=last.get(q.itemId);
+      return !r||!done(r)&&r.day<=poolOffset(day,-POOL_PAPER_RETRY_DAYS)&&!siblings(q).some(unseen);
+    },
+    // 同觀念最近一句答錯，還沒出過的句子優先（隔天換句）。
+    next(q) {
+      const seen=siblings(q).map(x=>last.get(x.itemId)).filter(Boolean).sort((a,b)=>a.day.localeCompare(b.day)).at(-1);
+      return unseen(q)&&!!seen&&!done(seen);
+    }
+  };
+}
 const poolRound = key => poolRounds()[key];
 // 英文每日兩種組成穿插（家長 12/11 定案）：一三五組成 1，二四六組成 2（多英檢題型）；週日不排練習，若仍練習照組成 1。
 const poolMix2Day = day => poolDate(String(day||'').slice(0,10)) && [2,4,6].includes(new Date(String(day).slice(0,10)+'T00:00:00Z').getUTCDay());
@@ -658,13 +678,16 @@ function poolMakeSnapshot(key,day) {
   // 隔天同觀念換句（家長 12/21）：昨天答錯的文法觀念，今天換一題同觀念、不同句子的題目，換掉複習位置的一般題，總題數不變。
   if(!retest&&!selector.today.length) poolSameConceptSwap(grammar,{day,evidence,selector,
     universe:()=>[...grammarBase,...rawGrammar.map(q=>examQuestion(q,'review')),
-      ...poolItems(pool).filter(q=>reviewKinds.includes(poolEntryKind(q))&&!enPausedGrammar(q)&&!poolPlacement(q)&&selector.eligible(q)).map(reviewMaker)]});
+      ...poolItems(pool).filter(q=>reviewKinds.includes(poolEntryKind(q))&&!enPausedGrammar(q)&&!poolPlacement(q)&&!poolPaperMistake(q)&&selector.eligible(q)).map(reviewMaker)]});
   // 到期複習 5 題（家長 12/16 選擇）：新進的練習卷錯題（family 以 t＋月日-w 開頭，例如 t1216-w30）每回最多 2 題，
   // 依觀念組別順序出；其餘 3 題照原本的到期順序出舊的複習題，舊錯題不被擠掉。練習卷錯題出完，5 題都回到原本順序。
   function reviewMix() {
     const due=q=>!poolDetective(q)&&!poolPlacement(q)&&oldNewUnit(q);
-    const paper=pick(reviewKinds,POOL_PAPER_MISTAKES_PER_ROUND,[],[],reviewMaker,'grammar',q=>due(q)&&poolPaperMistake(q));
-    gaps.grammarReview-=POOL_PAPER_MISTAKES_PER_ROUND-paper.length;
+    const turn=poolPaperTurn(pool,day,evidence), gap=gaps.grammarReview||0;
+    const paperPick=(count,only)=>pick(reviewKinds,count,[],[],reviewMaker,'grammar',q=>due(q)&&poolPaperMistake(q)&&only(q));
+    const paper=paperPick(POOL_PAPER_MISTAKES_PER_ROUND,turn.next);
+    paper.push(...paperPick(POOL_PAPER_MISTAKES_PER_ROUND-paper.length,turn.due));
+    gaps.grammarReview=gap;
     return [...paper,...pick(reviewKinds,reviewSlots-paper.length,reviewBase,reviewRaw,reviewMaker,'grammar',q=>due(q)&&!poolPaperMistake(q))];
   }
   const pausedWords=enPausedWords();

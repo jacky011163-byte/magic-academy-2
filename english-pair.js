@@ -3,7 +3,7 @@
 // - 原本每日閱讀照舊；這是另外一格卡片，週一到週六各 1 篇，星期日不出。不算進「完成每天的練習」。
 // - 每題的答案都要合起來看兩句：先讀完短文 → 在文章點出兩句證據 → 再選答案。
 // - 證據找錯兩次就用黃色標出來；答案第一次錯只給線索，第二次錯才給完整解說（照「答錯先給線索」的規則）。
-// - 選文：上一次答錯的題型，下一篇優先選同題型多的；24 篇做完後，先回來做以前沒全對、隔 14 天以上的。
+// - 選文：上一次答錯的題型，下一篇優先選同題型多的；26 篇做完後，先回來做以前沒全對、隔 14 天以上的。
 // - 每完成 1 篇 5 金幣＋5 寶石（家長 12/18「每完成一回合就給獎勵」），一篇只領一次。
 // - 紀錄在 S.pairRead（新欄位，退回舊版時舊版會忽略它）。題目在 english-pair-data.js。
 
@@ -288,4 +288,44 @@ parentReport = function (d = date()) {
   lines.push('最近 6 篇各題型第一次答對：' + Object.entries(recent).map(([t, [a, b]]) => PAIR_TYPES[t] + ' ' + a + '/' + b).join('、'));
   r.text += lines.join('\n');
   return r;
+};
+
+// ---- 試做模式專用（?trial=）：直接打開 12/24 練習卷錯題換句和兩篇新短文，方便家長和 GPT 測。正式網站沒有這一塊。
+const PAIR_TRIAL_SETS = [['although、has written／was written、reasons', ['w13', 'w26', 'w29']], ['remember／forget、whose、make money', ['w14', 'w17', 'w27']],
+  ['開車騎車上下車、單字搭配', ['w07', 'w02', 'w15', 'w30']], ['單複數與容器、it／them／one、many of', ['w01', 'w03', '1223-w02']]];
+const pairTrialItems = i => poolItems(BUILTIN_PRACTICE_POOL).filter(q => {
+  const m = String(q.family || '').match(/^t(122[34])-(w\d+)$/);
+  return m && PAIR_TRIAL_SETS[i][1].includes(m[2] === 'w02' && m[1] === '1223' ? '1223-w02' : m[2]);
+});
+function pairTrialGrammar(i) {
+  const key = 'paper-trial-' + i;
+  switchStudy(key, () => {
+    S.active = {id: crypto.randomUUID(), date: date(), started: new Date().toISOString(), zone: 0, pos: 0, rows: [], hint: false, revealed: false, waiting: false,
+      questionSet: pairTrialItems(i).map(q => poolGrammarQuestion(q, BUILTIN_PRACTICE_POOL, 'review')), activityKey: key, paperTrial: true, lessonTitle: '🧪 錯題換句第 ' + (i + 1) + ' 組'};
+    page('quest');
+  });
+}
+function pairTrialPassage(id) {
+  pairStore().runs.push({id: crypto.randomUUID(), day: pairDay(), item: id, why: 'next', pos: 0, read: false, rows: [], now: null,
+    complete: false, reward: null, started: new Date().toISOString(), ended: null});
+  save(); page('pairRead');
+}
+const pairBeforeTrialFinish = finish;
+finish = function (complete) {
+  const a = S.active;
+  if (!a?.paperTrial) { pairBeforeTrialFinish(complete); return; }
+  a.complete = !!complete; a.ended = new Date().toISOString(); a.finishedDate = date(); a.reward = 0;
+  delete progressStore()[studyKey(a)];
+  S.sessions = S.sessions.filter(s => s.id !== a.id); S.sessions.push(a); selected = a.id; S.active = null;
+  page('result');
+};
+const pairBeforeTrialHub = focusedEnglishHub;
+focusedEnglishHub = function (...args) {
+  const html = pairBeforeTrialHub(...args);
+  if (!pairTrial()) return html;
+  return '<section class="panel focus-daily" aria-label="試做：練習卷錯題換句"><div class="focus-task-grid"><article class="focus-task"><div class="focus-task-info">' +
+    '<div class="focus-task-title"><h2>🧪 試做：錯題換句 39 題＋短文 2 篇</h2></div><p class="focus-quiet">按一組就會打開。只在試做時出現。</p></div><div class="focus-task-actions">' +
+    PAIR_TRIAL_SETS.map((x, i) => focusButton('第 ' + (i + 1) + ' 組：' + x[0] + '（' + pairTrialItems(i).length + ' 題）', 'pairTrialGrammar(' + i + ')')).join('') +
+    PAIR_BANK.filter(p => /^pr2[56]$/.test(p.id)).map(p => focusButton('短文：' + p.title, "pairTrialPassage('" + p.id + "')")).join('') +
+    '</div></article></div></section>' + html;
 };

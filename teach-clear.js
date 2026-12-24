@@ -224,6 +224,8 @@ function teachTopicKey(q) {
 }
 const teachBeforeKeyFor = teacherKeyFor;
 teacherKeyFor = function (q, lesson) {
+  // 12/23、12/24 錯題換句：每題自己有口訣和例句，不套老師卡（例如 remember to V 和 want to V 的卡不一樣）。
+  if (/^en-t122[34]-w/.test(String(q?.[4] || ''))) return null;
   const fix = teachFixFor(q);
   if (fix) return fix[1] && (TEACHER_TALK[fix[1]] || TEACH_EXTRA_TALK[fix[1]]) ? fix[1] : null;
   if (lesson?.key && TEACHER_TALK[lesson.key]) return lesson.key;
