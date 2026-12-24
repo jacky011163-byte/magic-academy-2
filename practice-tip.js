@@ -254,5 +254,5 @@ mathScreen = function (...args) {
   return out;
 };
 try {
-  document.head.insertAdjacentHTML('beforeend', '<style>.practice-tip{display:flex;gap:14px;align-items:center;margin:0 0 18px;padding:18px 22px;background:#fff3c4;color:#3a2a00;border:3px solid #e0a100;border-radius:16px;font-size:clamp(26px,4.2vw,38px);line-height:1.4}.practice-tip b{font-weight:800;color:inherit}.practice-tip span{font-size:1.2em;line-height:1}@media print{.practice-tip{display:none}}</style>');
+  document.head.insertAdjacentHTML('beforeend', '<style>.practice-tip{scroll-margin-top:84px;display:flex;gap:14px;align-items:center;margin:0 0 18px;padding:18px 22px;background:#fff3c4;color:#3a2a00;border:3px solid #e0a100;border-radius:16px;font-size:clamp(26px,4.2vw,38px);line-height:1.4}.practice-tip b{font-weight:800;color:inherit}.practice-tip span{font-size:1.2em;line-height:1}@media print{.practice-tip{display:none}}</style>');
 } catch (error) {}
