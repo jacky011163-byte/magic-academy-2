@@ -38,7 +38,7 @@ function mathTrySet(day) {
   if (!window.TZ_TRIAL || !c || typeof MATH_GEN === 'undefined') return null;
   const tpls = MATH_GEN.filter(t => t.concept === c || [].concat(t.tryTag || []).includes(c)); if (!tpls.length) return null;
   const st = mathStore(), id = 'mathtry-' + day.replace(/-/g, '');
-  if (!st.gen[id]) st.gen[id] = {id, date: day, trial: true, note: '試做：' + c, questions: tpls.map((t, i) => mathMakeQ(t, mathSeed(id + ':' + i), 't' + day.replace(/-/g, '').slice(2) + '-' + (i + 1)))};
+  if (!st.gen[id]) st.gen[id] = {id, date: day, trial: true, note: '試做：' + ({geo: '圖形新題', new2: '新題型'}[c] || c), questions: tpls.map((t, i) => mathMakeQ(t, mathSeed(id + ':' + i), 't' + day.replace(/-/g, '').slice(2) + '-' + (i + 1)))};
   return st.gen[id];
 }
 function mathToday() {
