@@ -1,8 +1,8 @@
 'use strict';
-// 練習前大字提醒（家長 12/24：「可以在他練習的顯眼處加大提醒」）。
-// - 國文、英文、數學各自的首頁，以及每一回合的第一題（作答前）放一句大字提醒；一次只放一句，第二題起不再出現。
-// - 依這台裝置上最近兩週的第一次作答挑題型：越近的錯題比重越大，答錯比例高的優先；最近 3 次都答對的題型不再提醒。
-//   最近沒有答錯就不顯示。不顯示題型名稱、分數或對錯數，只有提醒句。
+// 遇到常錯題型時的大字提醒（家長 12/24：「可以在他練習的顯眼處加大提醒」「提醒應該再~遇到這些時給他」）。
+// - 只有正在作答的這一題，題型剛好是最近錯過的，才在題目上方放那一種的提醒句；其他題、各科首頁都不放。
+// - 最近錯過＝最近兩週第一次作答有錯，而且最近 3 次沒有連續答對；連對 3 次就不再提醒，之後又錯會再出現。
+// - 第一次作答送出後就收起來，讓位給提示和解說。不顯示題型名稱、分數或對錯數，只有提醒句。
 // - 只讀紀錄，不新增或修改任何存檔欄位，也不影響題目、題數和計分。
 // - 要改句子或加題型：只改 TIP_TEXT 和下面三個分類函式。
 
@@ -20,7 +20,7 @@ const TIP_TEXT = {
     long: '先想這一段在說什麼，再想作者為什麼這樣寫。',
     修辭: '先找關鍵字：是在比喻，還是把東西當成人來寫？',
     標點: '先看句子在做什麼：引用、列舉，還是在問問題？',
-    六書: '先把字拆開，想想哪一邊表示意思、哪一邊表示聲音。',
+    六書: '先看字形像不像圖，再看各部分表示意思還是聲音。',
     題辭: '先看送給誰、什麼場合，再選題辭。',
     書信: '先分清楚對方是長輩、平輩還是晚輩。',
     人物典故: '先想故事裡的主角做了什麼事，再選答案。',
@@ -54,13 +54,13 @@ const TIP_TEXT = {
   math: {
     cut: '先圈出剪掉的形狀和尺寸，再計算。',
     figure: '先把圖畫出來，標上知道的數字，再計算。',
-    solid: '先數清楚有哪幾個面、每個面多大，再計算。',
+    solid: '先看題目問表面積還是體積，再想要算哪些數字。',
     water: '先看東西有沒有全部沉進水裡，再想水上升多少。',
     move: '先畫線段圖，標出誰從哪裡出發、走了多久。',
     clock: '先畫出時鐘，記得時針也會跟著走。',
     profit: '先分清楚成本、定價、售價，再列式。',
     ratio: '先把單位換成一樣，再寫成比。',
-    inverse: '先想：一個變大，另一個是變大還是變小？',
+    inverse: '先看兩個量相乘是不是固定不變，再判斷。',
     work: '先把整件工作當成 1，算每人一天做多少。',
     average: '先用「平均 × 個數」算出總和。',
     keep: '先找出哪一個量沒有變。',
@@ -93,7 +93,7 @@ function tipKindChinese(q) {
 }
 function tipKindReading(sub) {
   sub = String(sub || '');
-  return /跨句/.test(sub) ? 'cross' : /主旨|標題/.test(sub) ? 'main' : /順序/.test(sub) ? 'order' : /詞義|字義/.test(sub) ? 'guess' :
+  return /跨句|INTEGRATION/.test(sub) ? 'cross' : /主旨|標題|MAIN_IDEA/.test(sub) ? 'main' : /順序/.test(sub) ? 'order' : /詞義|字義/.test(sub) ? 'guess' :
     /推論|因果|目的/.test(sub) ? 'infer' : 'detail';
 }
 function tipKindEnglish(e) {
@@ -162,74 +162,82 @@ function tipRowsMath() {
   return mathFirstRows().map(r => ({kind: tipKindMath(r.concept), ok: !!r.correct, day: r.day, time: r.time || ''}));
 }
 
-// ---- 挑一種：最近一個練習日算 1，往前每個練習日減半（停一天不練不影響），再看答錯比例；只有一兩題時不會一次就衝到最前面 ----
-function tipPick(rows, today) {
-  const t0 = Date.parse(today), by = new Map();
-  rows = rows.filter(r => { const ago = (t0 - Date.parse(r.day)) / 86400000; return ago >= 0 && ago < TIP_DAYS; });
-  const days = [...new Set(rows.map(r => r.day))].sort().reverse();
+// ---- 最近錯過、還沒連對 3 次的題型 ----
+function tipRecent(rows, today) {
+  const t0 = Date.parse(today), by = new Map(), out = new Set();
   for (const r of rows) {
-    if (!r.kind) continue;
-    const w = Math.pow(0.5, days.indexOf(r.day)), x = by.get(r.kind) || {all: 0, miss: 0, rows: []};
-    x.all += w; if (!r.ok) x.miss += w; x.rows.push(r); by.set(r.kind, x);
+    const ago = (t0 - Date.parse(r.day)) / 86400000;
+    if (r.kind && ago >= 0 && ago < TIP_DAYS) by.set(r.kind, [...(by.get(r.kind) || []), r]);
   }
-  let best = null;
-  for (const [kind, x] of by) {
-    if (!x.miss) continue;
-    const last = x.rows.slice().sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time)).slice(-3);
-    if (last.length === 3 && last.every(r => r.ok)) continue;
-    const score = x.miss / (x.all + 2);
-    if (!best || score > best.score) best = {kind, score};
+  for (const [kind, list] of by) {
+    if (list.every(r => r.ok)) continue;
+    const last = list.sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time)).slice(-3);
+    if (last.length < 3 || last.some(r => !r.ok)) out.add(kind);
   }
-  return best && best.kind;
+  return out;
 }
-function tipMathToday() {
-  const set = mathUi.set ? mathSet(mathUi.set) : mathToday();
-  return set ? set.questions.map(q => tipKindMath(mathConceptOf(q))) : [];
+// 試做網址在沒有舊紀錄的裝置上打開時，先當作這幾種昨天錯過一次，家長才看得到樣子；正式網站不會。
+const TIP_DEMO = {chinese: ['shape', 'idiom', 'classicRead'], english: ['spell', 'time', 'detail', 'listen'], math: []};
+function tipRows(subject) {
+  const rows = subject === 'chinese' ? tipRowsChinese() : subject === 'english' ? tipRowsEnglish() : tipRowsMath(), today = date();
+  if (!window.TZ_TRIAL || rows.some(r => r.day < today)) return rows;
+  const day = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
+  const demo = subject === 'math' ? tipDemoMath() : TIP_DEMO[subject];
+  return [...demo.map(k => ({kind: k, ok: false, day, time: ''})), ...rows];
 }
-function practiceTip(subject, part) {
-  let rows = subject === 'chinese' ? tipRowsChinese() : subject === 'english' ? tipRowsEnglish() : tipRowsMath();
-  if (part) rows = rows.filter(r => part === 'pair' ? r.kind === 'cross' : r.part === part); // 跨句短文只看跨句題
-  let kind = tipPick(rows, date());
-  if (subject === 'math' && kind) { // 數學只提醒今天這組真的會遇到的題型；都沒有就用通用句
-    const now = tipMathToday();
-    kind = tipPick(rows.map(r => now.includes(r.kind) ? r : {...r, kind: null}), date()) || 'ask';
-  }
-  // 試做網址在沒有近期錯題的裝置上打開時，先放示範句，家長才看得到樣子；正式網站不會。
-  if (!kind && window.TZ_TRIAL) kind = {chinese: 'shape', english: {words: 'spell', grammar: 'grammar', listen: 'listen'}[part] || 'cross', math: tipMathToday()[0] || 'cut'}[subject];
-  return (kind && TIP_TEXT[subject][kind]) || '';
-}
+function tipDemoMath() { const set = mathToday(); return set && set.questions.length ? [tipKindMath(mathConceptOf(set.questions[0]))] : []; }
 
-// ---- 現在這個畫面要不要放提醒 ----
-function tipWhere() {
-  if (view === 'daily') return ['english'];
-  if (view === 'middleEarth' || view === 'cnDaily') return ['chinese'];
-  if (view === 'lab') {
-    if (typeof mathUi === 'undefined' || !mathUi.set) return ['math'];
-    const run = mathRun(mathUi.set);
-    return mathUi.phase === 'ask' && !(run && run.rows.length) ? ['math'] : null;
-  }
+// ---- 現在這個畫面是不是正在等第一次作答；是的話回傳 {subject, kind, id, spot} ----
+const tipFirstOpen = (rows, pos) => !(rows || []).some(r => r && r.q === pos);
+function tipNow() {
   if (view === 'quest') {
     const a = S.active;
-    if (!a || a.rows.length || a.pos || a.placementTest) return null;
-    return ['english', a.zone === 1 ? 'words' : 'grammar'];
+    if (!a || a.zone === 2 || a.placementTest || String(a.activityKey || '').startsWith('placement') || a.waiting || a.revealed || !tipFirstOpen(a.rows, a.pos)) return null;
+    const q = questions(a)[a.pos];
+    if (!q || q[5] === 'reading' || q[5] === 'vocab-place') return null;
+    const word = a.zone === 1 || ['en', 'zh', 'cloze', 'spell', 'listen', 'pp'].includes(q[5]);
+    return {subject: 'english', kind: tipKindEnglish({q, kind: word ? 'w' : 'g', mode: q[5] || a.mode}), id: a.id + ':' + a.pos, spot: '.question'};
   }
-  if (view === 'reading') { const r = initCampaign().reading; return r && !r.complete && !r.rows.length ? ['english', 'read'] : null; }
-  if (view === 'pairRead') { const r = pairRun(); return r && !r.complete && !r.rows.length ? ['english', 'pair'] : null; }
-  if (view === 'listen') { const r = listenCurrent(); return r && !r.rows.length ? ['english', 'listen'] : null; }
-  if (view === 'cnQuiz') { const r = cnState().active; return r && !r.rows.length && !r.pos && r.cn40Scope !== 'placement' ? ['chinese'] : null; }
+  if (view === 'reading') {
+    const r = initCampaign().reading;
+    if (!r || r.complete || r.phase !== 'answer' || !(r.pos < 5) || !tipFirstOpen(r.rows, r.pos)) return null;
+    const q = r.data.q[r.pos];
+    return {subject: 'english', kind: tipKindReading(r.poolReadingDetails?.[r.pos]?.subSkill || q.subSkill || q.tag), id: r.id + ':' + r.pos, spot: '.question'};
+  }
+  if (view === 'pairRead') {
+    const r = pairRun();
+    if (!r || r.complete || !r.read || r.rows[r.pos] || r.now && (r.now.end || r.now.wrong !== null)) return null;
+    return {subject: 'english', kind: 'cross', id: r.id + ':' + r.pos, spot: '.question'};
+  }
+  if (view === 'listen') {
+    const r = listenCurrent();
+    return !r || r.complete || !tipFirstOpen(r.rows, r.pos) ? null : {subject: 'english', kind: 'listen', id: r.id + ':' + r.pos, spot: '.listen-progress'};
+  }
+  if (view === 'cnQuiz') {
+    const r = cnState().active;
+    if (!r || r.feedback || r.cn40Scope === 'placement' || !tipFirstOpen(r.rows, r.pos)) return null;
+    return {subject: 'chinese', kind: tipKindChinese(r.questions[r.pos]), id: r.id + ':' + r.pos, spot: '.question'};
+  }
+  if (view === 'lab' && typeof mathUi !== 'undefined' && mathUi.set && mathUi.phase === 'ask') {
+    const set = mathSet(mathUi.set), q = set && set.questions[mathUi.pos];
+    if (!q || (mathRun(set.id)?.rows || []).some(x => x.q === q.id)) return null;
+    return {subject: 'math', kind: tipKindMath(mathConceptOf(q)), id: set.id + ':' + q.id, spot: '.question'};
+  }
   return null;
 }
-let tipOnQuestion = false; // 這一回的第一題是不是已經顯示過提醒（只在剛進去時捲到最上面一次）
+let tipSeen = {id: '', text: ''}; // 同一題重畫時沿用，不重算也不重捲
 function placePracticeTip() {
   document.querySelectorAll('.practice-tip').forEach(el => el.remove());
-  const at = tipWhere(), app = $('#app');
-  const text = at && app ? practiceTip(...at) : '', question = !!text && !['daily', 'middleEarth', 'cnDaily'].includes(view) && !(view === 'lab' && !mathUi.set);
-  // 從首頁往下捲再按「開始」時，新畫面會停在中間，提醒就看不到，所以剛進第一題時捲回最上面。
-  const enter = question && !tipOnQuestion;
-  tipOnQuestion = question;
-  if (!text) return;
-  app.insertAdjacentHTML('afterbegin', '<p class="practice-tip" role="note"><span aria-hidden="true">💡</span><b>' + E(text) + '</b></p>');
-  if (enter) { try { scrollTo(0, 0); } catch {} }
+  const now = tipNow(), app = $('#app');
+  if (!now || !app) { tipSeen = {id: '', text: ''}; return; }
+  const id = now.subject + ':' + now.id + ':' + now.kind, fresh = id !== tipSeen.id;
+  if (fresh) tipSeen = {id, text: now.kind && tipRecent(tipRows(now.subject), date()).has(now.kind) && TIP_TEXT[now.subject][now.kind] || ''};
+  if (!tipSeen.text) return;
+  const html = '<p class="practice-tip" role="note"><span aria-hidden="true">💡</span><b>' + E(tipSeen.text) + '</b></p>', spot = app.querySelector(now.spot);
+  if (spot) spot.insertAdjacentHTML('beforebegin', html); else app.insertAdjacentHTML('afterbegin', html);
+  // 按「下一題」時畫面常停在下面，提醒會在看不到的上方，所以剛進這一題時捲回提醒。
+  const el = app.querySelector('.practice-tip');
+  if (fresh && el && el.getBoundingClientRect().top < 0) { try { el.scrollIntoView({block: 'start'}); } catch {} }
 }
 
 const practiceTipRenderBase = render;
@@ -238,7 +246,7 @@ render = function (...args) {
   try { placePracticeTip(); } catch (error) { console.warn('練習提醒：這次不顯示', error); }
   return out;
 };
-// 研究院點讀題選項時只重畫 mathScreen()，提醒要留到第一題送出為止。
+// 研究院點讀題選項時只重畫 mathScreen()，提醒要留到第一次送出為止。
 const practiceTipMathBase = mathScreen;
 mathScreen = function (...args) {
   const out = practiceTipMathBase(...args);
@@ -246,5 +254,5 @@ mathScreen = function (...args) {
   return out;
 };
 try {
-  document.head.insertAdjacentHTML('beforeend', '<style>.practice-tip{display:flex;gap:14px;align-items:center;margin:0 0 18px;padding:18px 22px;background:#fff3c4;color:#3a2a00;border:3px solid #e0a100;border-radius:16px;font-size:clamp(26px,4.2vw,38px);line-height:1.4}.practice-tip b{font-weight:800;color:inherit}.practice-tip span{font-size:1.2em;line-height:1}@media print{.practice-tip{display:none}}</style>');
+  document.head.insertAdjacentHTML('beforeend', '<style>.practice-tip{scroll-margin-top:84px;display:flex;gap:14px;align-items:center;margin:0 0 18px;padding:18px 22px;background:#fff3c4;color:#3a2a00;border:3px solid #e0a100;border-radius:16px;font-size:clamp(26px,4.2vw,38px);line-height:1.4}.practice-tip b{font-weight:800;color:inherit}.practice-tip span{font-size:1.2em;line-height:1}@media print{.practice-tip{display:none}}</style>');
 } catch (error) {}
