@@ -182,6 +182,7 @@ const SCENES = [{
     happy: 'assets/scenes/cafe/luna-happy.webp', serve: 'assets/scenes/cafe/luna-serve.webp'
   },
   menu: CAFE_MENU,
+  spell: 'would please thank large small strawberry chocolate cream taste tastes delicious cookies',
   missions: ['點一份你想要的', '回答露娜的問題', '說感想，聊一句'],
   again: {fix: {en: 'Almost! Try again.', zh: '差一點！再試一次。'}, unclear: {en: 'Sorry, could you say that again?', zh: '不好意思，可以再說一次嗎？'},
     model: {en: 'Say it with me.', zh: '跟我一起說。'}},
