@@ -140,6 +140,56 @@ cnQuiz = function () {
   if (!q.pool) box.querySelectorAll('.teach-chant').forEach(x => x.remove());
 };
 
+// ---- 答錯先看線索，再選一次（家長 2026-12-24：「照改」）。只用在每日和強化挑戰的成語題；字音、文言、白話、長篇不動。
+// 第一次選錯：只講那個選項為什麼不能用＋提示問句，不給答案，選過的不能再選；第二次還是錯才給答案和教學。
+// 紀錄格式不變：第一次＝attempt 1（首答），再選一次＝attempt 2；要不要再選一次從作答列推算，中途離開回來也接得上。
+function cnIdiomTwoTries(r, q = r?.questions?.[r.pos]) {
+  return Boolean(q) && ['daily', 'strengthen'].includes(r.cn40Scope) && !q.passageId && /成語/.test(q.skill || '') && !cn60IsSound(q);
+}
+function cnIdiomFirstMiss(r) {
+  const rows = r.rows.filter(x => x.q === r.pos);
+  return !r.feedback && rows.length === 1 && !rows[0].correct && cnIdiomTwoTries(r) ? rows[0] : null;
+}
+// 認識意思題：告訴她選到的其實是哪個成語的意思。
+function cnIdiomClue(q, answer) {
+  const why = cnIdiomWhy(q, answer);
+  if (why || cnIdiomKind(q) !== 'mean') return why;
+  cnIdiomMeaning('');
+  const other = [...cnIdiomMeanings].find(([name, text]) => text === answer && name !== cnIdiomName(q))?.[0];
+  return other ? '你選的是「' + other + '」的意思。' : '';
+}
+const cnIdiomBeforeAnswer = cnAnswer;
+cnAnswer = function (...args) {
+  const r = cnState().active, n = r?.rows?.length, miss = r && cnIdiomFirstMiss(r);
+  if (miss && r.questions[r.pos].opts[args[0]] === miss.answer) return;
+  cnIdiomBeforeAnswer(...args);
+  const row = r?.rows?.at(-1);
+  if (!r || r.rows.length === n || !cnIdiomTwoTries(r) || row.attempt !== 1 || row.correct) return;
+  r.feedback = false;
+  render(); save();
+};
+const cnIdiomBeforeTwoTries = cnQuiz;
+cnQuiz = function () {
+  cnIdiomBeforeTwoTries();
+  const r = cnState().active, q = r?.questions?.[r.pos];
+  if (!cnIdiomTwoTries(r)) return;
+  document.querySelectorAll('#app .quest > p.muted').forEach(x => { x.textContent = x.textContent.replace('同考點同日最多一次教後確認', '答錯先看線索，再選一次'); });
+  const miss = cnIdiomFirstMiss(r);
+  if (!miss) {
+    const rows = r.rows.filter(x => x.q === r.pos), head = document.querySelector('#app aside.feedback > p');
+    if (r.feedback && rows.length === 2 && rows[1].correct && head) head.textContent = '這次選對了！';
+    return;
+  }
+  const choices = document.querySelector('#app .quest .choices');
+  if (!choices) return;
+  const chosen = choices.querySelectorAll('button')[q.opts.indexOf(miss.answer)], clue = cnIdiomClue(q, miss.answer);
+  if (chosen) { chosen.disabled = true; chosen.classList.add('idiom-tried'); }
+  document.querySelectorAll('#app .quest > aside.feedback, #app .quest button[onclick="cnHint()"]').forEach(x => x.remove());
+  choices.insertAdjacentHTML('afterend', '<aside class="feedback idiom-clue" role="status"><h3>🧚 先看線索，再選一次</h3>' +
+    (clue ? '<p><b>剛才選的不對</b>　' + E(clue) + '</p>' : '<p><b>剛才選的不對。</b></p>') +
+    (q.hint ? '<p><b>想一想</b>　' + E(q.hint) + '</p>' : '') + '</aside>');
+};
+
 // ---- 試做模式專用（?trial=）：直接從新題型開始，方便家長和 GPT 測。正式網站沒有這一塊。
 function cnIdiomTrialStart() {
   const open = stCnOpen();
@@ -162,6 +212,6 @@ focusedChineseHub = function (...args) {
   const html = cnIdiomBeforeHub(...args);
   if (!window.TZ_TRIAL) return html;
   return '<section class="panel focus-daily" aria-label="試做：成語分辨與用法"><div class="focus-task-grid"><article class="focus-task"><div class="focus-task-info">' +
-    '<div class="focus-task-title"><h2>🧪 試做：成語分辨與用法</h2></div><p class="focus-quiet">一回 10 題：相近成語分辨 6 題、哪一句用對 4 題。做完再按一次會換新題。只在試做時出現。</p></div>' +
+    '<div class="focus-task-title"><h2>🧪 試做：成語分辨與用法</h2></div><p class="focus-quiet">一回 10 題：相近成語分辨 6 題、哪一句用對 4 題。答錯先看線索，再選一次；第二次還是錯才給答案。做完再按一次會換新題。只在試做時出現。</p></div>' +
     '<div class="focus-task-actions">' + focusButton('開始試做', 'cnIdiomTrialStart()') + '</div></article></div></section>' + html;
 };
