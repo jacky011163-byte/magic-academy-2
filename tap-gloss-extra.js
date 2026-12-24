@@ -6,7 +6,7 @@
 
 const TAP_EXTRA_GLOSS = {
   // 跨句找證據短文（english-pair-data.js）
-  grader: '…年級學生（sixth grader 六年級學生）', bamboo: '竹子', hamster: '倉鼠', shook: 'shake 的過去式：搖動（shook his head 搖頭）', skateboard: '滑板',
+  momo: '貓的名字', centimeters: 'centimeter 的複數：公分', centimeter: '公分', grader: '…年級學生（sixth grader 六年級學生）', bamboo: '竹子', hamster: '倉鼠', shook: 'shake 的過去式：搖動（shook his head 搖頭）', skateboard: '滑板',
   whisker: '（貓的）鬍鬚', color: '顏色', swimmer: '游泳的人', curry: '咖哩', daytime: '白天', farther: '更遠（far 的比較級）', farthest: '最遠（far 的最高級）',
   tablecloth: '桌巾', garbage: '垃圾', nobel: '諾貝爾（Nobel Prize 諾貝爾獎）', von: '人名的一部分', frisch: '人名', hank: '人名', ho: '姓氏：何', vicky: '人名',
   ella: '人名', max: '人名', fang: '姓氏：方', yang: '姓氏：楊',
