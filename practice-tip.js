@@ -52,7 +52,8 @@ const TIP_TEXT = {
     listen: '先看選項，想想會聽到什麼，再開始聽。'
   },
   math: {
-    figure: '先圈出剪掉的形狀和尺寸，再計算。',
+    cut: '先圈出剪掉的形狀和尺寸，再計算。',
+    figure: '先把圖畫出來，標上知道的數字，再計算。',
     solid: '先數清楚有哪幾個面、每個面多大，再計算。',
     water: '先看東西有沒有全部沉進水裡，再想水上升多少。',
     move: '先畫線段圖，標出誰從哪裡出發、走了多久。',
@@ -65,7 +66,7 @@ const TIP_TEXT = {
     keep: '先找出哪一個量沒有變。',
     pair: '先把兩個條件排在一起，比一比差在哪裡。',
     array: '先畫出最外面一圈，四個角不要重複算。',
-    count: '先一個一個位置想，不漏掉也不重複。',
+    count: '先照順序一個一個列，不漏掉也不重複。',
     part: '先問「是誰的幾分之幾」，再列式。',
     split: '先把每一項拆開寫，看看哪些會抵消。',
     back: '從最後的結果倒著想：加變減，乘變除。',
@@ -112,8 +113,9 @@ function tipKindEnglish(e) {
   return 'grammar';
 }
 const TIP_MATH = {
-  figure: ['剪掉後的面積', '多邊形內角和', '四邊形性質', '三角形三邊', '斜邊估算', '邊長比和面積比', '放大縮小圖'],
-  solid: ['表面積與體積', '表面積反推高', '柱體體積', '無蓋盒子容積', '切開多出的面', '切正方體', '頂點邊面'],
+  cut: ['剪掉後的面積'],
+  figure: ['多邊形內角和', '四邊形性質', '三角形三邊', '斜邊估算', '邊長比和面積比', '放大縮小圖', '頂點邊面'],
+  solid: ['表面積與體積', '表面積反推高', '柱體體積', '無蓋盒子容積', '切開多出的面', '切正方體'],
   water: ['水位變化'],
   move: ['相遇追及', '相對速度', '環形跑道', '終點前追上', '船速和水速'],
   clock: ['時間', '時鐘快慢'],
@@ -179,16 +181,20 @@ function tipPick(rows, today) {
   }
   return best && best.kind;
 }
+function tipMathToday() {
+  const set = mathUi.set ? mathSet(mathUi.set) : mathToday();
+  return set ? set.questions.map(q => tipKindMath(mathConceptOf(q))) : [];
+}
 function practiceTip(subject, part) {
   let rows = subject === 'chinese' ? tipRowsChinese() : subject === 'english' ? tipRowsEnglish() : tipRowsMath();
   if (part) rows = rows.filter(r => r.part === part);
   let kind = tipPick(rows, date());
   if (subject === 'math' && kind) { // 數學只提醒今天這組真的會遇到的題型；都沒有就用通用句
-    const set = mathUi.set ? mathSet(mathUi.set) : mathToday(), now = set ? set.questions.map(q => tipKindMath(mathConceptOf(q))) : [];
+    const now = tipMathToday();
     kind = tipPick(rows.map(r => now.includes(r.kind) ? r : {...r, kind: null}), date()) || 'ask';
   }
   // 試做網址在沒有近期錯題的裝置上打開時，先放示範句，家長才看得到樣子；正式網站不會。
-  if (!kind && window.TZ_TRIAL) kind = {chinese: 'shape', english: {words: 'spell', grammar: 'grammar', listen: 'listen'}[part] || 'cross', math: 'figure'}[subject];
+  if (!kind && window.TZ_TRIAL) kind = {chinese: 'shape', english: {words: 'spell', grammar: 'grammar', listen: 'listen'}[part] || 'cross', math: tipMathToday()[0] || 'cut'}[subject];
   return (kind && TIP_TEXT[subject][kind]) || '';
 }
 
@@ -211,12 +217,17 @@ function tipWhere() {
   if (view === 'cnQuiz') { const r = cnState().active; return r && !r.rows.length && !r.pos && r.cn40Scope !== 'placement' ? ['chinese'] : null; }
   return null;
 }
+let tipOnQuestion = false; // 這一回的第一題是不是已經顯示過提醒（只在剛進去時捲到最上面一次）
 function placePracticeTip() {
   document.querySelectorAll('.practice-tip').forEach(el => el.remove());
   const at = tipWhere(), app = $('#app');
-  if (!at || !app) return;
-  const text = practiceTip(...at);
-  if (text) app.insertAdjacentHTML('afterbegin', '<p class="practice-tip" role="note"><span aria-hidden="true">💡</span><b>' + E(text) + '</b></p>');
+  const text = at && app ? practiceTip(...at) : '', question = !!text && !['daily', 'middleEarth', 'cnDaily'].includes(view) && !(view === 'lab' && !mathUi.set);
+  // 從首頁往下捲再按「開始」時，新畫面會停在中間，提醒就看不到，所以剛進第一題時捲回最上面。
+  const enter = question && !tipOnQuestion;
+  tipOnQuestion = question;
+  if (!text) return;
+  app.insertAdjacentHTML('afterbegin', '<p class="practice-tip" role="note"><span aria-hidden="true">💡</span><b>' + E(text) + '</b></p>');
+  if (enter) { try { scrollTo(0, 0); } catch {} }
 }
 
 const practiceTipRenderBase = render;
