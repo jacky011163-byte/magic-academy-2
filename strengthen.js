@@ -487,8 +487,8 @@ function stTrialArticle(title) {
   return item ? poolChineseReading({...item, id: item.itemId, pool: poolDescriptor(item, BUILTIN_PRACTICE_POOL)}, item.kind, [], date()) : [];
 }
 function stTrialArticleStart(i) {
-  const title = ST_TRIAL_ARTICLES[i], open = stCnOpen(true);
-  if (open?.strengthen.title === title) { if (cnState().active !== open) cn40Activate(open); else page('cnQuiz'); return; }
+  const title = ST_TRIAL_ARTICLES[i], open = cn40Runs().find(r => !r.complete && r.cn40Scope === 'strengthen' && r.strengthen?.title === title);
+  if (open) { if (cnState().active !== open) cn40Activate(open); else page('cnQuiz'); return; }
   const qs = stTrialArticle(title);
   if (qs.length) stLongBegin(qs, '試做');
 }
