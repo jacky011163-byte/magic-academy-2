@@ -140,18 +140,26 @@ cnQuiz = function () {
   if (!q.pool) box.querySelectorAll('.teach-chant').forEach(x => x.remove());
 };
 
-// ---- 答錯先看線索，再選一次（家長 2026-12-24：「照改」）。只用在每日和強化挑戰的成語題；字音、文言、白話、長篇不動。
+// ---- 答錯先看線索，再選一次（家長 2026-12-24：「照改」）。用在每日和強化挑戰的成語題，
+// 和標了 clueFirst 的文章（教學合一、未有天才之前、象鼻吸水又吸砂；家長 12/24 12:59「照改」）；字音、文言、其他白話和長篇不動。
 // 第一次選錯：只講那個選項為什麼不能用＋提示問句，不給答案，選過的不能再選；第二次還是錯才給答案和教學。
 // 紀錄格式不變：第一次＝attempt 1（首答），再選一次＝attempt 2；要不要再選一次從作答列推算，中途離開回來也接得上。
 function cnIdiomTwoTries(r, q = r?.questions?.[r.pos]) {
-  return Boolean(q) && ['daily', 'strengthen'].includes(r.cn40Scope) && !q.passageId && /成語/.test(q.skill || '') && !cn60IsSound(q);
+  return Boolean(q) && ['daily', 'strengthen'].includes(r.cn40Scope) &&
+    (q.clueFirst === true || !q.passageId && /成語/.test(q.skill || '') && !cn60IsSound(q));
 }
 function cnIdiomFirstMiss(r) {
   const rows = r.rows.filter(x => x.q === r.pos);
   return !r.feedback && rows.length === 1 && !rows[0].correct && cnIdiomTwoTries(r) ? rows[0] : null;
 }
+// 文章題：只講她選的那一個哪裡不對（長篇在 cnSteps.elim，每日白話在 clueWhy）。
+function cnPassageWhy(q, answer) {
+  const head = '「' + answer + '」：';
+  return q.clueWhy?.[answer] || q.cnSteps?.elim?.find(t => t.startsWith(head))?.slice(head.length) || '';
+}
 // 認識意思題：告訴她選到的其實是哪個成語的意思。
 function cnIdiomClue(q, answer) {
+  if (q.clueFirst) return cnPassageWhy(q, answer);
   const why = cnIdiomWhy(q, answer);
   if (why || cnIdiomKind(q) !== 'mean') return why;
   cnIdiomMeaning('');
@@ -176,6 +184,11 @@ cnQuiz = function () {
   document.querySelectorAll('#app .quest > p.muted').forEach(x => { x.textContent = x.textContent.replace('同考點同日最多一次教後確認', '答錯先看線索，再選一次'); });
   const miss = cnIdiomFirstMiss(r);
   if (!miss) {
+    if (r.feedback && q.clueFirst && !q.cnSteps) {
+      const box = document.querySelector('#app aside.feedback'), text = box && [...box.querySelectorAll(':scope > p')][1];
+      if (text) text.style.whiteSpace = 'pre-line';
+      box?.querySelectorAll('.teach-chant').forEach(x => x.remove());
+    }
     const rows = r.rows.filter(x => x.q === r.pos), head = document.querySelector('#app aside.feedback > p');
     if (r.feedback && rows.length === 2 && rows[1].correct && head) head.textContent = '這次選對了！';
     return;
