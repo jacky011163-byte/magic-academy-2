@@ -120,7 +120,7 @@ teachWordFeedback = function (a) {
 // ---------- 點字中文修正：短文常用字在共用字典裡的第一個意思不適合國小生（kid＝小山羊、save＝救球）----------
 const WORD_USE_GLOSS = {
   use: '使用', uses: '使用', used: '用過；使用（過去式）', plane: '飛機', planes: '飛機（複數）', times: '次；倍', write: '寫', writes: '寫', mean: '意思是', means: '意思是',
-  say: '說', said: '說（過去式）', found: '找到（find 的過去式）', fix: '修理', fixed: '修好（過去式）', fly: '飛', save: '救；存（錢）', kid: '小孩', will: '會；將要', hide: '躲；藏',
+  works: '工作；動手處理', covers: '蓋住', say: '說', said: '說（過去式）', found: '找到（find 的過去式）', fix: '修理', fixed: '修好（過去式）', fly: '飛', save: '救；存（錢）', kid: '小孩', will: '會；將要', hide: '躲；藏',
   still: '仍然；不動的', well: '好；很好地', just: '只是；剛剛', open: '打開；開著的', live: '住；生活', nobody: '沒有人', right: '對的；右邊', safe: '安全的', kind: '親切的；種類',
   only: '只；唯一的', look: '看；看起來', back: '回來；後面', drive: '開車', break: '弄壞；打破', watch: '看；手錶', cry: '哭；大叫', help: '幫忙', want: '想要', keep: '保留；繼續',
   hold: '抓住；握住', stand: '站', find: '找到', spring: '春天', feel: '覺得', hit: '打；撞', catch: '抓到；捕', begin: '開始', give: '給', fall: '掉下；秋天', like: '喜歡；像',
