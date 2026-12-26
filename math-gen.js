@@ -364,13 +364,19 @@ const MATH_GEN = [
   }}
 
 ];
-// 優先複習的觀念，分批列：from＝哪一天起要做過一次。最新一批排最前面；做對的 14 天後再確認一次，做錯的 3、14 天後換數字再考（見 math-daily.js mathPlan）。
+// 優先複習的觀念，分批列：src＝錯題來源，from＝哪一天起要做過一次。家長 12/26：得分王最先，再來模擬考、模擬考練習，其他（評量、週考、雲端考卷）最後。
+// 同一種來源，排前面的先出。做對的 14 天後再確認一次，做錯的 3、14 天後換數字再考（見 math-daily.js mathPlan）。
 const MATH_PRIORITY = [
-  {from: '2026-12-27', concepts: ['目標平均', '面積和邊長', '骰子點數差', '循環小數', '新運算', '堆疊正方體', '小數提公因數', '圓圈填數', '最多和最少', '規律求和', '數字倒過來', '連續偶數和', '兩列火車過橋', '火車經過月臺']},
-  {from: '2026-12-25', concepts: ['水位變化', '終點前追上', '表面積反推高', '看錯數字反推', '切開多出的面', '答題目問的', '頂點邊面']},
-  {from: '2026-12-24', concepts: ['剪掉後的面積', '排成一列', '放大縮小圖', '相鄰和不相鄰', '比例尺大小', '分類搭配', '切正方體', '輪流做工程', '無蓋盒子容積', '賺賠反推成本', '斜邊估算', '賺率和賠率', '面積單位換算', '同售價一賺一賠', '邊長比和面積比', '三角形數', '比例尺', '分數除法', '分數連除', '分數小數比大小', '百分率和個數', '連乘的質因數', '分數巧算', '船速和水速', '分數和差', '速度時間反比', '合買分攤', '聯立方程式', '加入一個數的平均', '雞兔']},
-  {from: '2026-12-20', concepts: ['相遇追及', '分數裂項', '路徑數', '人數問題', '分數應用', '時鐘快慢', '濃度', '賺賠', '表面積與體積', '機率', '百分比', '平均', '看錯除法', '因數', '容斥', '速度比', '三角形三邊', '和差問題', '四邊形性質', '多邊形內角和', '小數乘法', '速度時間反比', '環形跑道', '公因數']}
+  {src: '得分王', from: '2026-12-27', concepts: ['目標平均', '面積和邊長', '骰子點數差', '循環小數', '新運算', '堆疊正方體', '小數提公因數', '圓圈填數', '最多和最少', '規律求和', '數字倒過來', '連續偶數和', '兩列火車過橋', '火車經過月臺']},
+  {src: '模擬考', from: '2026-12-24', concepts: ['剪掉後的面積', '放大縮小圖', '比例尺大小', '切正方體', '無蓋盒子容積', '斜邊估算', '面積單位換算', '邊長比和面積比', '三角形數', '比例尺', '分數除法', '分數連除', '分數小數比大小', '百分率和個數', '連乘的質因數', '分數巧算', '合買分攤', '聯立方程式']},
+  {src: '模擬考練習', from: '2026-12-20', concepts: ['相遇追及', '分數裂項', '路徑數', '人數問題', '分數應用', '時鐘快慢', '濃度', '賺賠', '表面積與體積', '機率', '百分比', '平均', '看錯除法', '因數', '容斥', '速度比']},
+  {src: '其他', from: '2026-12-25', concepts: ['水位變化', '終點前追上', '表面積反推高', '看錯數字反推', '切開多出的面', '答題目問的', '頂點邊面']},
+  {src: '其他', from: '2026-12-24', concepts: ['排成一列', '相鄰和不相鄰', '分類搭配', '輪流做工程', '賺賠反推成本', '賺率和賠率', '同售價一賺一賠', '船速和水速', '分數和差', '速度時間反比', '加入一個數的平均', '雞兔']},
+  {src: '其他', from: '2026-12-20', concepts: ['三角形三邊', '和差問題', '四邊形性質', '多邊形內角和', '小數乘法', '速度時間反比', '環形跑道', '公因數']}
 ];
+// 來源的先後：0 得分王、1 模擬考和模擬考練習、2 其他或不在清單裡。
+function mathSrcRank(src) { return src === '得分王' ? 0 : /^模擬考/.test(src || '') ? 1 : 2; }
+function mathConceptRank(c) { return Math.min(2, ...MATH_PRIORITY.filter(b => b.concepts.includes(c)).map(b => mathSrcRank(b.src))); }
 function gcdM(a, b) { return b ? gcdM(b, a % b) : a; }
 // 選擇題選項打亂：第 0 個是正解，回傳打亂後的選項和正解位置。
 function mathShuffle(R, arr) { const o = arr.map((x, i) => [x, i]); for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(R.next() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return {opts: o.map(x => x[0]), ans: o.findIndex(x => x[1] === 0)}; }
@@ -390,5 +396,5 @@ function mathTemplatesFor(concept, unit) {
 function mathMakeQ(tpl, seed, id, extra) {
   const o = tpl.make(mathRng(seed));
   return Object.assign({id, unit: tpl.unit, concept: tpl.concept, skill: tpl.skill, level: '標準', type: 'fill',
-    stem: o.stem, parts: o.parts, tip: o.tip, steps: o.steps, read: o.read, source: '自編（換數字）'}, o.fig ? {fig: o.fig} : null, o.opts ? {type: 'choice', opts: o.opts, ans: o.ans, parts: []} : null, extra || {});
+    stem: o.stem, parts: o.parts, tip: o.tip, steps: o.steps, read: o.read, source: '自編（換數字）'}, o.why ? {why: o.why, trap: o.trap} : null, o.fig ? {fig: o.fig} : null, o.opts ? {type: 'choice', opts: o.opts, ans: o.ans, parts: []} : null, extra || {});
 }
