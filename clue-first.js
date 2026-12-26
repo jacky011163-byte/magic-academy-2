@@ -17,6 +17,7 @@ const CLUE_NUM = '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twe
 const CLUE_CLOCK = new RegExp('\\b(?:' + CLUE_NUM + '|(?:a )?quarter|half)\\s+(?:to|past)\\s+' + CLUE_NUM + '\\b', 'i');
 // 沒有現成線索的題目（生活閱讀、單字、閱讀），依題型給「怎麼想」的提示，不說答案。
 function clueFirstKindHint(q) {
+  if (q?.[8]?.use) return ''; // 單字短文每題都有自己的線索，不再加題型提示
   const kind = String(q?.[5] || ''), stem = String(q?.[0] || ''), all = [stem, q?.[3], ...(Array.isArray(q?.[9]) ? q[9] : [])].join(' ');
   if (CLUE_CLOCK.test(all)) return '看到「幾分 to 幾點」：to 是「還差幾分到下一個整點」，past 是「已經過了幾分」。先自己算一次再選。';
   if (/\b(?:every|each)\s+\d+\s+minutes?\b|\bfirst\b.*\b\d{1,2}:\d{2}\b/i.test(all)) return '把題目給的時間一個一個加上去，寫下每一次的時間，再看題目問第幾次。';
@@ -71,6 +72,8 @@ quest = function (...args) {
     if (!app || !q) return out;
     // 文法畫面（zone 0）會先把解說框換成小幫手教學卡，這裡移掉教學卡後要補回線索框，否則第一次答錯只剩重試鈕（GPT 016）。
     app.querySelectorAll('.grammar-helper').forEach(el => el.remove());
+    // 單字題（zone 1）的小幫手教學卡（exam-import.js）寫著正確答案，第一次答錯也先不出現。
+    app.querySelectorAll('aside.panel[role="status"]').forEach(el => el.remove());
     let fb = app.querySelector('.quest .feedback[role="status"]') || app.querySelector('.quest .feedback');
     if (!fb) {
       const retryBox = [...app.querySelectorAll('.quest .actions')].find(d => (d.innerHTML || '').includes('retry()'));
