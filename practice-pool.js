@@ -513,7 +513,10 @@ const POOL_GEPT_REVIEW = {
 };
 // 一個字合起來算一次複習：各題型的作答都看，同一天只算一次；當天有答錯、看提示或教學後才答對，就算沒記住。
 // 進度每次都從既有作答紀錄推算，不另外存，也不改舊紀錄。沒到期就先答對（例如強化挑戰），不提早升級。
-function poolGeptReview(geptItems, events, day, rule=POOL_GEPT_REVIEW) {
+// keyed（家長 12/26）：文法、閱讀裡靠這個字才答得出來、第一次就答對的題（word-use.js），到期時也算複習一次；
+// 剛答錯的字不適用，要先直接考對一次。那天有直接考這個字，就只看直接考的結果。
+function poolGeptReview(geptItems, events, day, rule=POOL_GEPT_REVIEW, keyed=typeof wordKeyEvents==='function'?wordKeyEvents(geptItems):[]) {
+  const keyDays=Map.groupBy(keyed.filter(k=>poolDate(k.day)&&k.day<=day),k=>wordKey(k.word));
   const rows=new Map(geptItems.map(it=>[wordKey(it.word),[]]));
   for(const e of events) if(poolDate(e.day)&&e.day<=day) rows.get(wordKey(e.word||''))?.push(e);
   const out=[];
@@ -527,8 +530,10 @@ function poolGeptReview(geptItems, events, day, rule=POOL_GEPT_REVIEW) {
       if(!(e.correct===true&&e.help==='none'&&e.teaching!==true)) {d.ok=false;d.mode=e.mode;}
       lastOf[e.mode]=String(e.time);
     }
+    for(const k of keyDays.get(wordKey(it.word))||[]) if(!days.has(k.day)) days.set(k.day,{ok:true,mode:null,keyed:true});
     let first=null, last=null, step=0, due=null, missed=null;
-    for(const [d,r] of days) {
+    for(const [d,r] of [...days].sort((a,b)=>a[0].localeCompare(b[0]))) {
+      if(r.keyed&&(first===null||missed!==null||d<due)) continue;
       if(first===null) {first=d;due=poolOffset(d,rule.steps[0]);}
       else if(!r.ok) {step=Math.max(0,step-rule.missBack);due=poolOffset(d,Math.min(rule.steps[step],rule.missMaxWait));}
       else if(d>=due) {step=Math.min(step+1,rule.steps.length-1);due=poolOffset(d,rule.steps[step]);}
@@ -705,7 +710,7 @@ function poolMakeSnapshot(key,day) {
   const geptItems=(pool?.english.words||[]).filter(it=>poolGeptWord(it)&&!pausedWords.has(wordKey(it.word))&&poolVerified(it)&&it.earliestDate<=day&&
     !pool.retired.some(r=>r.itemId===it.itemId))
     .sort((a,b)=>a.earliestDate.localeCompare(b.earliestDate)||a.priority-b.priority||a.itemId.localeCompare(b.itemId));
-  let geptNew=[], wordGate=null;
+  let geptNew=[], wordGate=null, useQs=[];
   try {
     localEventDate=poolActualDay;
     const examples=new Map(examplesFor()), wordEvidence=wordEvidenceFor();
@@ -732,7 +737,11 @@ function poolMakeSnapshot(key,day) {
     }
     // 舊單元字的位置不多，答錯的先出。
     for(const q of [...wordBase,...wordExtra.existing]) if(q[6]==='existing') urgency.set(q,reviewWordStatus(q[4],q[5],wordEvidence).priority);
-    wordExtra.geptReview=poolGeptDue(geptItems,wordEvidence,day).map(r=>{
+    const dueWords=poolGeptDue(geptItems,wordEvidence,day);
+    // 單字短文（家長 12/26，word-use.js）：短文裡的字這一回不再單獨考。
+    try {if(typeof wordUsePick==='function') useQs=wordUsePick(day,poolGeptReview(geptItems,wordEvidence,day),dueWords,key);} catch(error) {console.warn('單字短文排入失敗',error);}
+    const inUse=new Set(useQs.map(q=>wordKey(q[4])));
+    wordExtra.geptReview=dueWords.filter(r=>!inUse.has(wordKey(r.item.word))).map(r=>{
       const w=[r.item.word,r.item.gloss];
       let q=null;
       for(const mode of r.modes) if(!q&&(mode!=='cloze'||examples.has(wordKey(w[0])))) q=vocabularyQuestion({w,mode},[...geptBank,...libraryWords()]);
@@ -760,7 +769,10 @@ function poolMakeSnapshot(key,day) {
   // 過去分詞 5 題之後會換掉最後面的舊單元字（past-participle.js），所以有新單元時複習的保留數要扣掉這 5 題。
   const unitNew=retest||unitPaused?0:10, geptQs=(wordExtra.gept||[]).slice(0,10);
   for(const q of geptQs) {selector.add(poolQuestionRef(q,'words'));words.push(q);}
-  const reserve=Math.min(POOL_GEPT_REVIEW.slots,30-geptQs.length-unitNew-(unitNew?5:0)), spare=[];
+  // 有單字短文時（最多 6 題）也佔舊單元字的位置，所以同樣先留 5 題給過去分詞。
+  for(const q of useQs) {selector.add(poolQuestionRef(q,'words'));words.push(q);}
+  const fixed=geptQs.length+useQs.length+unitNew;
+  const reserve=Math.max(0,Math.min(POOL_GEPT_REVIEW.slots,30-fixed-(unitNew||useQs.length?5:0))), spare=[];
   let reviewed=0;
   for(const q of wordExtra.geptReview) {
     const ref=poolQuestionRef(q,'words');
@@ -768,7 +780,7 @@ function poolMakeSnapshot(key,day) {
     selector.add(ref);words.push(q);reviewed++;
   }
   // 舊單元字也不夠時，才用保留數以外的英檢中級複習補滿。
-  for(const [scope,count] of [...(unitNew?[['new',unitNew]]:[]),['existing',30-geptQs.length-unitNew-reviewed]]) {
+  for(const [scope,count] of [...(unitNew?[['new',unitNew]]:[]),['existing',30-fixed-reviewed]]) {
     const base=wordBase.filter(q=>q[6]===scope);
     const candidates=[...base,...wordExtra[scope]].filter(q=>!retest||seen(q,'words'));
     if(scope==='existing') {candidates.sort((a,b)=>urgent(a)-urgent(b));candidates.push(...spare);}
