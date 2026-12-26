@@ -38,7 +38,7 @@ function mathTrySet(day) {
   if (!window.TZ_TRIAL || !c || typeof MATH_GEN === 'undefined') return null;
   const tpls = MATH_GEN.filter(t => t.concept === c || [].concat(t.tryTag || []).includes(c)); if (!tpls.length) return null;
   const st = mathStore(), id = 'mathtry-' + day.replace(/-/g, '');
-  if (!st.gen[id]) st.gen[id] = {id, date: day, trial: true, note: '試做：' + ({geo: '圖形新題', new2: '新題型', new3: '考卷新題型', new4: '易錯新題型'}[c] || c), questions: tpls.map((t, i) => mathMakeQ(t, mathSeed(id + ':' + i), 't' + day.replace(/-/g, '').slice(2) + '-' + (i + 1)))};
+  if (!st.gen[id]) st.gen[id] = {id, date: day, trial: true, note: '試做：' + ({geo: '圖形新題', new2: '新題型', new3: '考卷新題型', new4: '易錯新題型', new5: '模考錯題新題型'}[c] || c), questions: tpls.map((t, i) => mathMakeQ(t, mathSeed(id + ':' + i), 't' + day.replace(/-/g, '').slice(2) + '-' + (i + 1)))};
   return st.gen[id];
 }
 function mathToday() {
@@ -76,7 +76,7 @@ function mathFirstRows() {
   return out.sort((a, b) => a.time.localeCompare(b.time));
 }
 // 排這一回合要補的觀念（只有錯過的觀念，一回合最多 5 題，可能更少，也可能是空的）：
-// ①家長教過的觀念回測 ②錯題滿 3 天、14 天換數字再考（還有③時最多 3 題）③優先複習清單裡還沒做過的 ④最近一次還是錯、卻沒排到再考的。
+// ①家長教過的觀念回測 ②錯題滿 3 天、14 天換數字再考（還有③時最多 3 題）③優先複習清單裡還沒做過的（得分王→模擬考→其他）④最近一次還是錯、卻沒排到再考的。
 // 第 2、3 回合先出今天做錯的，再接③。等家長教的觀念先停出，按「已教過」後從①接回來；原本排好的再考不會消失。
 function mathPlan(day, round) {
   round = round || 1;
@@ -88,7 +88,7 @@ function mathPlan(day, round) {
   for (const r of hist) last[r.concept] = r;
   const wait = new Set(mathAlerts().map(a => a.concept)), has = c => mathTemplatesFor(c).length > 0;
   const add = p => { if (picks.length < MATH_DAILY_COUNT && !wait.has(p.concept) && !picks.some(x => x.concept === p.concept)) picks.push(p); };
-  const batches = (typeof MATH_PRIORITY !== 'undefined' ? MATH_PRIORITY : []).filter(b => day >= b.from);
+  const batches = (typeof MATH_PRIORITY !== 'undefined' ? MATH_PRIORITY : []).filter(b => day >= b.from).sort((a, b) => mathSrcRank(a.src) - mathSrcRank(b.src));
   // 清單裡還沒做過的；最近 3 天才出過、還沒作答的先不重出（在「還沒做完的前幾天」）。
   const fresh = [];
   for (const b of batches) for (const c of b.concepts) if (has(c) && !fresh.includes(c) && !(last[c] && last[c].day >= b.from) && !(served[c] && served[c] >= b.from && mathAddDays(served[c], 3) > day)) fresh.push(c);
@@ -104,12 +104,14 @@ function mathPlan(day, round) {
   for (const r of Object.values(miss)) { push(r, 3); push(r, 14); }
   // 優先複習的觀念第一次就做對：14 天後再確認一次。
   for (const b of batches) for (const c of b.concepts) { const r = hist.find(x => x.concept === c && x.day >= b.from); if (r && r.correct) push(r, 14); }
-  due.sort((a, b) => a.d.localeCompare(b.d));
+  // 到期的再考太多時，得分王、模擬考的先出；其他來源晚了 7 天以上就不再往後讓。
+  const turn = x => mathAddDays(x.d, 7) <= day ? 0 : mathConceptRank(x.r.concept);
+  due.sort((a, b) => turn(a) - turn(b) || a.d.localeCompare(b.d));
   const rest = [];
   for (const x of due) { const p = {concept: x.r.concept, unit: x.r.unit, retest: x.key}; if (picks.length < MATH_RETEST_MAX) add(p); else rest.push(p); }
   for (const c of fresh) add({concept: c});
   for (const p of rest) add(p);
-  for (const r of Object.values(last)) if (!r.correct && mathAddDays(r.day, 3) <= day && !(served[r.concept] && mathAddDays(served[r.concept], 3) > day) && mathTemplatesFor(r.concept, r.unit).length) add({concept: r.concept, unit: r.unit});
+  for (const r of Object.values(last).sort((a, b) => mathConceptRank(a.concept) - mathConceptRank(b.concept))) if (!r.correct && mathAddDays(r.day, 3) <= day && !(served[r.concept] && mathAddDays(served[r.concept], 3) > day) && mathTemplatesFor(r.concept, r.unit).length) add({concept: r.concept, unit: r.unit});
   return picks;
 }
 // 出題組並存起來（當天不再變）；沒有要補的觀念就不出，回傳 null。
@@ -221,15 +223,16 @@ function mathLeave() { mathUi = {set: null, pos: 0, phase: 'ask', last: null}; p
 function mathReview(id) { mathUi = {set: id, pos: 0, phase: 'review', last: null}; page('lab'); }
 
 // 再想一下：只錯一格時點出哪一格對、哪一格錯，有該格的提示就用它；兩格剛好放反也直接說。
-// 算對了中間結果、卻不是題目問的：該格的 near（v 是那個數）有專用提示就先用它。
-function mathNearTip(q, last) {
+// 算對了中間結果、卻不是題目問的：該格的 near（v 是那個數）有專用提示就先用它（msg 可換掉「差最後一步」）。
+function mathNearHit(q, last) {
   const lp = last && last.parts;
-  for (const [i, p] of (q.parts || []).entries()) if (p.near && lp && lp[i] && !lp[i].ok) { const n = p.near.find(x => mathPartOk({answer: x.v}, lp[i].answer)); if (n) return n.tip; }
-  return '';
+  for (const [i, p] of (q.parts || []).entries()) if (p.near && lp && lp[i] && !lp[i].ok) { const n = p.near.find(x => mathPartOk({answer: x.v}, lp[i].answer)); if (n) return n; }
+  return null;
 }
+function mathNearTip(q, last) { return mathNearHit(q, last)?.tip || ''; }
 function mathHint(q, last) {
-  const lp = last && last.parts, qp = q.parts || [], near = mathNearTip(q, last);
-  if (near) return {msg: '這次還不對，差最後一步。', tip: near};
+  const lp = last && last.parts, qp = q.parts || [], near = mathNearHit(q, last);
+  if (near) return {msg: near.msg || '這次還不對，差最後一步。', tip: near.tip};
   if (!lp || qp.length < 2) return {msg: '這次還不對。', tip: q.tip};
   if (qp.length === 2 && !lp[0].ok && !lp[1].ok && mathPartOk(qp[0], lp[1].answer) && mathPartOk(qp[1], lp[0].answer))
     return {msg: '兩個數字都算對了，但是「' + qp[0].label + '」和「' + qp[1].label + '」兩格放反了。', tip: q.tip};
@@ -239,7 +242,9 @@ function mathHint(q, last) {
   return {msg: '「' + okL.join('、') + '」對了！「' + bad.map(p => p.label).join('、') + '」再檢查。', tip: hints.length ? hints.join(' ') : q.tip};
 }
 function mathSteps(q) {
-  return '<p><b>記法：</b>' + E(q.tip) + '</p><ol class="math-steps">' + q.steps.map(s => '<li>' + E(s) + '</li>').join('') + '</ol>';
+  // 有 why 的題型：先講為什麼這樣想，再一步一步算，最後提醒容易錯的地方。沒有的照舊用提示當記法。
+  return '<p><b>' + (q.why ? '為什麼這樣想：' : '記法：') + '</b>' + E(q.why || q.tip) + '</p><ol class="math-steps">' + q.steps.map(s => '<li>' + E(s) + '</li>').join('') + '</ol>' +
+    (q.trap ? '<p><b>容易錯的地方：</b>' + E(q.trap) + '</p>' : '');
 }
 function mathInputs(q, disabled) {
   if (q.type === 'choice') return '<div class="choices">' + q.opts.map((o, i) => '<button ' + (disabled ? 'disabled' : '') + ' onclick="mathAnswer(' + i + ')">(' + (i + 1) + ')　' + E(o) + '</button>').join('') + '</div>';
