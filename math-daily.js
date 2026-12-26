@@ -38,7 +38,7 @@ function mathTrySet(day) {
   if (!window.TZ_TRIAL || !c || typeof MATH_GEN === 'undefined') return null;
   const tpls = MATH_GEN.filter(t => t.concept === c || [].concat(t.tryTag || []).includes(c)); if (!tpls.length) return null;
   const st = mathStore(), id = 'mathtry-' + day.replace(/-/g, '');
-  if (!st.gen[id]) st.gen[id] = {id, date: day, trial: true, note: '試做：' + ({geo: '圖形新題', new2: '新題型', new3: '考卷新題型', new4: '易錯新題型'}[c] || c), questions: tpls.map((t, i) => mathMakeQ(t, mathSeed(id + ':' + i), 't' + day.replace(/-/g, '').slice(2) + '-' + (i + 1)))};
+  if (!st.gen[id]) st.gen[id] = {id, date: day, trial: true, note: '試做：' + ({geo: '圖形新題', new2: '新題型', new3: '考卷新題型', new4: '易錯新題型', new5: '模考錯題新題型'}[c] || c), questions: tpls.map((t, i) => mathMakeQ(t, mathSeed(id + ':' + i), 't' + day.replace(/-/g, '').slice(2) + '-' + (i + 1)))};
   return st.gen[id];
 }
 function mathToday() {
@@ -221,15 +221,16 @@ function mathLeave() { mathUi = {set: null, pos: 0, phase: 'ask', last: null}; p
 function mathReview(id) { mathUi = {set: id, pos: 0, phase: 'review', last: null}; page('lab'); }
 
 // 再想一下：只錯一格時點出哪一格對、哪一格錯，有該格的提示就用它；兩格剛好放反也直接說。
-// 算對了中間結果、卻不是題目問的：該格的 near（v 是那個數）有專用提示就先用它。
-function mathNearTip(q, last) {
+// 算對了中間結果、卻不是題目問的：該格的 near（v 是那個數）有專用提示就先用它（msg 可換掉「差最後一步」）。
+function mathNearHit(q, last) {
   const lp = last && last.parts;
-  for (const [i, p] of (q.parts || []).entries()) if (p.near && lp && lp[i] && !lp[i].ok) { const n = p.near.find(x => mathPartOk({answer: x.v}, lp[i].answer)); if (n) return n.tip; }
-  return '';
+  for (const [i, p] of (q.parts || []).entries()) if (p.near && lp && lp[i] && !lp[i].ok) { const n = p.near.find(x => mathPartOk({answer: x.v}, lp[i].answer)); if (n) return n; }
+  return null;
 }
+function mathNearTip(q, last) { return mathNearHit(q, last)?.tip || ''; }
 function mathHint(q, last) {
-  const lp = last && last.parts, qp = q.parts || [], near = mathNearTip(q, last);
-  if (near) return {msg: '這次還不對，差最後一步。', tip: near};
+  const lp = last && last.parts, qp = q.parts || [], near = mathNearHit(q, last);
+  if (near) return {msg: near.msg || '這次還不對，差最後一步。', tip: near.tip};
   if (!lp || qp.length < 2) return {msg: '這次還不對。', tip: q.tip};
   if (qp.length === 2 && !lp[0].ok && !lp[1].ok && mathPartOk(qp[0], lp[1].answer) && mathPartOk(qp[1], lp[0].answer))
     return {msg: '兩個數字都算對了，但是「' + qp[0].label + '」和「' + qp[1].label + '」兩格放反了。', tip: q.tip};
