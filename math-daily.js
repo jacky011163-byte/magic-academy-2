@@ -9,6 +9,8 @@ const MATH_DAILY_COUNT = 5, MATH_RETEST_MAX = 3;
 // 12/24 家長：只出錯題觀念，沒有要補的就少出（一回合最多 5 題，不拿已經會的題目補滿）。第 1 回合算當天完成；還有要補的才出現第 2、3 回合（加練）。
 // 答錯先提示、再教算法；換數字再考還是錯（連續 2 次）就停下來，請家長教。
 const MATH_ROUNDS = 3, MATH_ALERT_MISSES = 2;
+// 12/26 家長「改成隔天先回來」：這一天起第一次答錯的觀念，下一個練習日第 1 回合先出；更早的紀錄照原本 3、14 天。
+const MATH_NEXT_DAY_FROM = '2026-12-26';
 // 試做模式可以跳日期，一次看完「答錯→教→再考→請家長教」；正式網站 mathShift 永遠是 0。
 let mathShift = 0, mathTrialFresh = false;
 function mathDateNow() { return mathShift ? mathAddDays(date(), mathShift) : date(); }
@@ -75,9 +77,35 @@ function mathFirstRows() {
   }
   return out.sort((a, b) => a.time.localeCompare(b.time));
 }
+// 到期的再考（滿 3、14 天），排好先後。
+function mathDue(day, hist, used, batches) {
+  const due = [], push = (r, n) => { const key = r.q + '@' + n, d = mathAddDays(r.day, n); if (d <= day && !used.has(key) && mathTemplatesFor(r.concept, r.unit).length) due.push({d, key, r}); };
+  // 同一種題型錯過好幾次，從最近一次算 3、14 天，不重複累加。
+  const miss = {}; for (const r of hist) if (!r.correct) miss[r.concept + '|' + r.unit] = r;
+  for (const r of Object.values(miss)) { push(r, 3); push(r, 14); }
+  // 優先複習的觀念第一次就做對：14 天後再確認一次。
+  for (const b of batches) for (const c of b.concepts) { const r = hist.find(x => x.concept === c && x.day >= b.from); if (r && r.correct) push(r, 14); }
+  // 到期的再考太多時，得分王、模擬考的先出；其他來源晚了 7 天以上就不再往後讓。
+  const turn = x => mathAddDays(x.d, 7) <= day ? 0 : mathConceptRank(x.r.concept);
+  due.sort((a, b) => turn(a) - turn(b) || a.d.localeCompare(b.d));
+  return due;
+}
 // 排這一回合要補的觀念（只有錯過的觀念，一回合最多 5 題，可能更少，也可能是空的）：
-// ①家長教過的觀念回測 ②錯題滿 3 天、14 天換數字再考（還有③時最多 3 題）③優先複習清單裡還沒做過的（得分王→模擬考→其他）④最近一次還是錯、卻沒排到再考的。
-// 第 2、3 回合先出今天做錯的，再接③。等家長教的觀念先停出，按「已教過」後從①接回來；原本排好的再考不會消失。
+// ①家長教過的觀念回測 ②上一個練習日答錯的（mathNextDay）③錯題滿 3 天、14 天換數字再考（還有④時最多 3 題）④優先複習清單裡還沒做過的（得分王→模擬考→其他）⑤最近一次還是錯、卻沒排到再考的。
+// 第 2、3 回合先出今天做錯的，再接②沒排完的，再接④。②多到占滿 5 題的那天不上新觀念，第 2、3 回合改出被擠掉的③；沒出到的③留到下次，不會消失。
+// 等家長教的觀念先停出，按「已教過」後從①接回來。
+// 上次答錯、之後還沒再作答的觀念：看有沒有真的作答，不看有沒有出過，所以中間停幾天也不會漏。隔 3 天以上才回來的，就算第 3 天那次。
+function mathNextDay(day, rows) {
+  const taught = {}, last = {};
+  for (const t of mathStore().taught) if (!taught[t.concept] || t.time > taught[t.concept]) taught[t.concept] = t.time;
+  for (const r of rows) if (r.day < day) {
+    // 同一天先錯後對（下一回合剛教完再考）不算會了，隔天還是要回來。
+    if (!r.correct) last[r.concept] = r; else if (last[r.concept] && last[r.concept].day < r.day) delete last[r.concept];
+  }
+  return Object.values(last).filter(r => r.day >= MATH_NEXT_DAY_FROM && !(taught[r.concept] && r.time <= taught[r.concept]) && mathTemplatesFor(r.concept, r.unit).length)
+    .sort((a, b) => a.day.localeCompare(b.day) || mathConceptRank(a.concept) - mathConceptRank(b.concept))
+    .map(r => ({concept: r.concept, unit: r.unit, retest: r.q + (mathAddDays(r.day, 3) <= day ? '@3' : '@1')}));
+}
 function mathPlan(day, round) {
   round = round || 1;
   const st = mathStore(), hist = mathFirstRows().filter(r => round > 1 ? r.day <= day : r.day < day), used = new Set(), served = {}, last = {}, picks = [];
@@ -92,23 +120,21 @@ function mathPlan(day, round) {
   // 清單裡還沒做過的；最近 3 天才出過、還沒作答的先不重出（在「還沒做完的前幾天」）。
   const fresh = [];
   for (const b of batches) for (const c of b.concepts) if (has(c) && !fresh.includes(c) && !(last[c] && last[c].day >= b.from) && !(served[c] && served[c] >= b.from && mathAddDays(served[c], 3) > day)) fresh.push(c);
+  const back = mathNextDay(day, hist);
   if (round > 1) {
+    const did = new Set(hist.filter(r => r.day === day).map(r => r.concept)), early = new Set(mathAlerts().filter(a => a.day < day).map(a => a.concept));
     for (const r of Object.values(last)) if (!r.correct && r.day === day && !used.has(r.q + '@0') && mathTemplatesFor(r.concept, r.unit).length) add({concept: r.concept, unit: r.unit, retest: r.q + '@0'});
-    for (const c of fresh) add({concept: c});
+    for (const p of back) if (!did.has(p.concept)) add(p);
+    if (back.filter(p => !early.has(p.concept)).length < MATH_DAILY_COUNT) { for (const c of fresh) add({concept: c}); return picks; }
+    mathDue(day, hist, used, batches).forEach(x => { if (!did.has(x.r.concept)) add({concept: x.r.concept, unit: x.r.unit, retest: x.key}); });
     return picks;
   }
   for (const t of st.taught) { const key = 'taught:' + t.concept + ':' + t.time; if (!used.has(key) && mathDay(t.time) < day && has(t.concept)) add({concept: t.concept, retest: key}); }
-  const due = [], push = (r, n) => { const key = r.q + '@' + n, d = mathAddDays(r.day, n); if (d <= day && !used.has(key) && mathTemplatesFor(r.concept, r.unit).length) due.push({d, key, r}); };
-  // 同一種題型錯過好幾次，從最近一次算 3、14 天，不重複累加。
-  const miss = {}; for (const r of hist) if (!r.correct) miss[r.concept + '|' + r.unit] = r;
-  for (const r of Object.values(miss)) { push(r, 3); push(r, 14); }
-  // 優先複習的觀念第一次就做對：14 天後再確認一次。
-  for (const b of batches) for (const c of b.concepts) { const r = hist.find(x => x.concept === c && x.day >= b.from); if (r && r.correct) push(r, 14); }
-  // 到期的再考太多時，得分王、模擬考的先出；其他來源晚了 7 天以上就不再往後讓。
-  const turn = x => mathAddDays(x.d, 7) <= day ? 0 : mathConceptRank(x.r.concept);
-  due.sort((a, b) => turn(a) - turn(b) || a.d.localeCompare(b.d));
+  const taughtN = picks.length;
+  for (const p of back) add(p);
+  const backN = picks.length - taughtN;
   const rest = [];
-  for (const x of due) { const p = {concept: x.r.concept, unit: x.r.unit, retest: x.key}; if (picks.length < MATH_RETEST_MAX) add(p); else rest.push(p); }
+  for (const x of mathDue(day, hist, used, batches)) { const p = {concept: x.r.concept, unit: x.r.unit, retest: x.key}; if (picks.length - backN < MATH_RETEST_MAX) add(p); else rest.push(p); }
   for (const c of fresh) add({concept: c});
   for (const p of rest) add(p);
   for (const r of Object.values(last).sort((a, b) => mathConceptRank(a.concept) - mathConceptRank(b.concept))) if (!r.correct && mathAddDays(r.day, 3) <= day && !(served[r.concept] && mathAddDays(served[r.concept], 3) > day) && mathTemplatesFor(r.concept, r.unit).length) add({concept: r.concept, unit: r.unit});
@@ -136,7 +162,8 @@ function mathAlerts() {
   for (const r of mathFirstRows()) {
     if (taught[r.concept] && r.time <= taught[r.concept]) continue;
     const b = by[r.concept] ||= [];
-    if (r.correct) b.length = 0; else b.push(r);
+    // 同一天教完再考答對，不算會了：隔天第一次又錯，仍算連錯 2 次。
+    if (!r.correct) b.push(r); else if (!(b.length && r.day >= MATH_NEXT_DAY_FROM && b[b.length - 1].day === r.day)) b.length = 0;
   }
   return Object.entries(by).filter(([, b]) => b.length >= MATH_ALERT_MISSES)
     .map(([concept, b]) => ({concept, n: b.length, day: b[MATH_ALERT_MISSES - 1].day, skills: [...new Set(b.map(x => x.skill))]}));
