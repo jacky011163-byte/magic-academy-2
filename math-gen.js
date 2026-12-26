@@ -397,5 +397,5 @@ function mathTemplatesFor(concept, unit) {
 function mathMakeQ(tpl, seed, id, extra) {
   const o = tpl.make(mathRng(seed));
   return Object.assign({id, unit: tpl.unit, concept: tpl.concept, skill: tpl.skill, level: '標準', type: 'fill',
-    stem: o.stem, parts: o.parts, tip: o.tip, steps: o.steps, read: o.read, source: '自編（換數字）'}, o.why ? {why: o.why, trap: o.trap} : null, o.fig ? {fig: o.fig} : null, o.opts ? {type: 'choice', opts: o.opts, ans: o.ans, parts: []} : null, extra || {});
+    stem: o.stem, parts: o.parts, tip: o.tip, steps: o.steps, read: o.read, source: '自編（換數字）'}, o.why ? {why: o.why, trap: o.trap} : null, o.fig ? {fig: o.fig} : null, o.done ? {done: o.done} : null, o.opts ? {type: 'choice', opts: o.opts, ans: o.ans, parts: []} : null, extra || {});
 }

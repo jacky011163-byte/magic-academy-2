@@ -244,6 +244,7 @@ function mathHint(q, last) {
 function mathSteps(q) {
   // 有 why 的題型：先講為什麼這樣想，再一步一步算，最後提醒容易錯的地方。沒有的照舊用提示當記法。
   return '<p><b>' + (q.why ? '為什麼這樣想：' : '記法：') + '</b>' + E(q.why || q.tip) + '</p><ol class="math-steps">' + q.steps.map(s => '<li>' + E(s) + '</li>').join('') + '</ol>' +
+    (q.done && typeof mathFig === 'function' ? '<p><b>' + E(q.done.title) + '：</b></p>' + mathFig(q.done.fig) + '<p>' + E(q.done.ask) + '</p>' : '') +
     (q.trap ? '<p><b>容易錯的地方：</b>' + E(q.trap) + '</p>' : '');
 }
 function mathInputs(q, disabled) {
