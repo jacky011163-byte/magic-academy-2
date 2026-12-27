@@ -1,7 +1,7 @@
 'use strict';
 // 英文「跨句找證據」：每天多 1 小篇、3 題（家長 2026-12-24：「英文閱讀每天多 1 小篇（約 3 題）一起做」）。
 // - 原本每日閱讀照舊；這是另外一格卡片，週一到週六各 1 篇，星期日不出。不算進「完成每天的練習」。
-// - 每題的答案都要合起來看兩句：先讀完短文 → 在文章點出兩句證據 → 再選答案。
+// - 每題的答案都要合起來看兩句：先讀完短文 → 勾出兩句證據 → 再選答案。
 // - 證據找錯兩次就用黃色標出來；答案第一次錯只給線索，第二次錯才給完整解說（照「答錯先給線索」的規則）。
 // - 選文：上一次答錯的題型，下一篇優先選同題型多的；26 篇做完後，先回來做以前沒全對、隔 14 天以上的。
 // - 每完成 1 篇 5 金幣＋5 寶石（家長 12/18「每完成一回合就給獎勵」），一篇只領一次。
@@ -83,6 +83,22 @@ function pairNow(run) {
 function pairTop() { try { tapWordClose(); scrollTo(0, 0); } catch {} }
 function pairReadDone() { const run = pairRun(); if (run) { run.read = true; save(); render(); pairTop(); } }
 
+// ---- 選項：兩句證據＋兩句同篇的其他句子，勾出兩句（家長 12/27：找證據改用選的）。
+// 人工核對後排除的干擾句（那一句也說得通）：鍵是「短文編號:第幾題」，值是句子開頭。
+const PAIR_BAN = {
+  'pr15:2': ['You get a blue cap'],
+  'pr21:1': ['"In those days']
+};
+function pairOptions(p, qi) {
+  const q = p.qs[qi], list = pairSentences(p), seed = p.id + ':' + qi;
+  const answers = q.e.map(slot => list.findIndex(s => s.tag && slot.includes(s.tag)));
+  const ban = PAIR_BAN[seed] || [];
+  const wrong = list.map((s, i) => i).filter(i => !q.e.some(slot => slot.includes(list[i].tag)) && list[i].text.split(/\s+/).length >= 4 &&
+    !ban.some(b => list[i].text.trim().startsWith(b)))
+    .sort((a, b) => evHash(seed + list[a].text) - evHash(seed + list[b].text)).slice(0, 2);
+  return [...answers, ...wrong].sort((a, b) => a - b); // 照文章順序排
+}
+
 // ---- 找兩句證據
 function pairPickSentence(i) {
   const run = pairRun(), p = pairItem(run?.item);
@@ -153,7 +169,7 @@ function pairLeave() { page('daily'); }
 function pairPassage(p, run) {
   const now = run.now, q = p.qs[run.pos], asking = run.read && !run.complete;
   let i = -1;
-  return '<div class="stone-text pair-text' + (asking && !now?.done ? ' ev-mode' : '') + '">' + pairParse(p.text).map(par => '<p>' + par.map(s => {
+  return '<div class="stone-text pair-text">' + pairParse(p.text).map(par => '<p>' + par.map(s => {
     i += 1;
     let cls = 'ev-s';
     if (asking && now) {
@@ -189,7 +205,9 @@ function pairScreen() {
   } else {
     const now = pairNow(run), q = p.qs[run.pos];
     const ask = now.done ? (now.end ? '' : '<p class="ev-ask ev-done" role="status">' + E(now.msg) + '</p>')
-      : '<p class="ev-ask" role="status">🔎 在文章點出兩句證據（已選 ' + now.picks.length + ' / 2）' + (now.msg ? '<br><b>' + E(now.msg) + '</b>' : '') + '</p>';
+      : '<div class="ev-ask" role="status">🔎 答案要靠哪兩句？勾出兩句（已選 ' + now.picks.length + ' / 2）' + (now.msg ? '<br><b>' + E(now.msg) + '</b>' : '') +
+        '<div class="ev-options">' + pairOptions(p, run.pos).map(i => '<button type="button" class="ev-option" aria-pressed="' + now.picks.includes(i) + '" onclick="pairPickSentence(' + i + ')">' +
+          (now.picks.includes(i) ? '☑ ' : '☐ ') + E(pairSentences(p)[i].text) + '</button>').join('') + '</div></div>';
     const choices = '<div class="choices reading-choices">' + q.o.map((o, k) => '<button type="button" class="choice' +
       (now.end && k === q.a ? ' pair-right' : now.wrong === k || now.end && now.last === k && k !== q.a ? ' pair-wrong' : '') + '" onclick="pairAnswer(' + k + ')"' +
       (!now.done || now.end || now.wrong === k ? ' disabled' : '') + '>' + 'ABCD'[k] + '. ' + E(o) + '</button>').join('') + '</div>';
@@ -206,18 +224,6 @@ function pairScreen() {
       '<p class="actions">' + btn('先離開', 'pairLeave()') + '</p></section>';
   }
   try { if (typeof decorateNotebook === 'function') decorateNotebook(); } catch (error) { console.warn('跨句閱讀點字失敗', error); }
-  const box = app.querySelector('.pair-text');
-  if (!box || !run.read || run.now?.done) return;
-  // 找證據時點文章是選句子；兩句都找到後，點字查字義照常。
-  const pick = event => {
-    const s = event.target.closest?.('[data-pair]');
-    if (!s || (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ')) return;
-    event.preventDefault();
-    event.stopPropagation();
-    pairPickSentence(Number(s.dataset.pair));
-  };
-  box.addEventListener('click', pick, true);
-  box.addEventListener('keydown', pick, true);
 }
 const pairRenderBase = render;
 render = function () {

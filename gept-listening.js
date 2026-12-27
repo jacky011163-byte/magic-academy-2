@@ -111,7 +111,7 @@ function listenPlay() {
   try { speechSynthesis.cancel(); } catch {}
   lines.forEach((line, n) => {
     const u = new SpeechSynthesisUtterance(line.text);
-    u.lang = 'en-US'; u.rate = .85;
+    u.lang = 'en-US'; u.rate = .85 * listenSpeed();
     u.pitch = line.who === 'W' ? 1.25 : line.who === 'M' ? .8 : 1;
     if (voices[line.who]) u.voice = voices[line.who];
     if (n === lines.length - 1) {
@@ -122,7 +122,7 @@ function listenPlay() {
   });
   // 有些裝置念完不回報：依字數估播放時間，時間到仍沒回報就算聽完。
   const words = lines.reduce((n, l) => n + l.text.split(/\s+/).length, 0);
-  setTimeout(() => listenPlayDone(run, i, token), (words * 0.5 + lines.length * 0.6 + 3) * 1000);
+  setTimeout(() => listenPlayDone(run, i, token), (words * 0.5 / listenSpeed() + lines.length * 0.6 + 3) * 1000);
   render();
 }
 
@@ -134,7 +134,7 @@ function listenAnswer(k) {
   if (listenSpeechOK() && (run.plays[i] || 0) < LISTEN_MIN_PLAYS) { note(run.plays[i] ? '再聽一次，專心聽關鍵句。' : '先按「🔊 播放」聽一次。'); return; }
   const choice = item.options[run.items[i].order[k]], correct = choice === item.answer;
   const attempt = run.rows.filter(r => r.q === i).length + 1;
-  run.rows.push({q: i, id: item.id, part: item.part, choice, correct, attempt, plays: run.plays[i], time: new Date().toISOString()});
+  run.rows.push({q: i, id: item.id, part: item.part, choice, correct, attempt, plays: run.plays[i], speed: listenSpeed(), time: new Date().toISOString()});
   const wrong = [...(listenFeedback?.wrong || []), ...(correct ? [] : [k])];
   listenFeedback = {wrong, done: correct || attempt >= 2, correct};
   save();
@@ -195,6 +195,7 @@ function listenScreen() {
     '<p class="listen-progress">第 ' + (i + 1) + ' / ' + run.items.length + ' 題 · ' + part + '</p>' +
     (item.scene ? '<div class="listen-scene" aria-label="圖">' + E(item.scene) + '</div>' : '') +
     '<p>' + btn(playing ? '🔊 播放中…' : plays === 1 && needPlay ? '🔊 再聽一次' : '🔊 播放', 'listenPlay()', needPlay && !playing ? 'primary' : '') + ' <small>聽了 ' + plays + ' 次</small></p>' +
+    '<p>' + listenSpeedBar() + '</p>' +
     (needPlay && !fb ? '<p class="listen-step" role="status">' + (playing ? '播完才算聽一次，請聽到最後。' : plays ? '第二次：專心聽關鍵句，聽完就能作答。' : '先聽兩次再作答：第一次聽懂在說什麼。') + '</p>' : '') +
     (item.ask ? '<p class="listen-ask"><b>' + E(item.ask) + '</b></p>' : '') +
     '<div class="listen-options">' + opts + '</div>' + feedback +

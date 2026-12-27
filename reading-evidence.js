@@ -1,7 +1,7 @@
 // 英文每日閱讀：先點出證據句，才能選答案（家長 12/17「開始」）。
-// 做法：每題先在文章點一句「答案的證據」，點對（或點錯兩次後顯示證據）才開放選項。
-// 有標證據句（題庫閱讀都有 evidenceLine）就檢查對錯；沒標的題目點任何一句都接受，只記錄。
-// 找證據時點文章是「選句子」；找到證據後，點字查字義照常可用。
+// 做法：每題先從幾個句子裡選出「答案的證據」，選對（或選錯兩次後顯示證據）才開放答案選項。
+// 家長 12/27：「找證據用選擇方式~證據有時候比較主觀」→ 不再在文章裡點句子，改成選擇題：1 句證據＋最多 3 句同篇其他句子。
+// 沒標證據句（evidenceLine）的題目不出這一步。文章裡點字查字義隨時可用。
 // 紀錄：reading.evidence[題號] = {tries, found, done, pick}；每題作答列也存 row.evidence = {found, tries}。
 
 const EV_ABBR = /(?:\b(?:Mr|Mrs|Ms|Dr|St|No|Mt|vs|etc)\.|\b[ap]\.m\.)$/i;
@@ -38,7 +38,7 @@ function evState(r) {
   return r.evidence[r.pos] ||= {tries: 0, found: null, done: false, pick: null};
 }
 function evActive(r) {
-  return r && !r.complete && r.phase === 'answer' && r.pos < 5 && !(r.evidence?.[r.pos]?.done);
+  return r && !r.complete && r.phase === 'answer' && r.pos < 5 && !!evEvidenceLine(r) && !EV_SKIP.test(evQuestion(r)?.stem || '') && !(r.evidence?.[r.pos]?.done);
 }
 
 // 把文章拆成可以點的句子
@@ -66,18 +66,54 @@ function evWrap(passage) {
   }
 }
 
-function evPick(span) {
+// ---- 選項：正確的是證據句；干擾句取自同一篇，且不含任何一句證據。
+function evHash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
+const EV_STOP = new Set('the and for that with was were his her him she they them their you your are but not have has had will can its from this there then than what when who why how did does'.split(' '));
+function evWords(s) { return new Set(evNorm(s).split(' ').filter(w => w.length > 2 && !EV_STOP.has(w))); }
+// 人工核對後排除的干擾句（那一句也說得通）：鍵是題目，值是句子開頭。
+const EV_BAN = {
+/*BAN*/
+};
+// 主旨、順序、推論這類題目,好幾句都能當證據,太主觀,不出「選證據」
+const EV_SKIP = /mainly|mostly about|main idea|best title|correct order|writing this email|write this email|can we learn|can we infer|NOT said|NOT part|NOT get|How many examples|wet in every part|How do we know the Sun won|This list might be about/i;
+function evChoices(sentences, q, seed) {
+  const line = q.evidenceLine || '';
+  if (!line || EV_SKIP.test(q.stem)) return null;
+  const right = sentences.filter(x => evMatches(x, line));
+  // 證據跨三句以上多半是整段主旨,不出題;跨兩句時干擾項也用相鄰兩句,長度才不會洩漏答案
+  if (right.length > 2) return null;
+  const answer = (right.length ? right.map(x => x.trim()).join(' ') : line).trim();
+  const size = Math.max(1, right.length);
+  const units = sentences.slice(0, sentences.length - size + 1).map((x, i) => sentences.slice(i, i + size).map(y => y.trim()));
+  const others = [line, ...(Array.isArray(q.evidence) ? q.evidence.map(e => e[1]) : [])];
+  const ban = (EV_BAN[q.stem] || []).map(evNorm);
+  const key = evWords(q.options?.[q.answer] || '');
+  const overlap = x => [...evWords(x)].filter(w => key.has(w)).length;
+  const usable = x => evNorm(x).split(' ').length >= 4 && !/[\u4e00-\u9fff]/.test(x) &&
+    !others.some(o => evMatches(x, o)) && !ban.some(b => evNorm(x).startsWith(b));
+  const wrong = [...new Set(units.filter(u => u.every(usable)).map(u => u.join(' ')))]
+    .sort((a, b) => overlap(a) - overlap(b) || evHash(seed + a) - evHash(seed + b)).slice(0, 3);
+  if (wrong.length < 2) return null;
+  const list = [answer, ...wrong].sort((a, b) => evHash(seed + '|' + a) - evHash(seed + '|' + b));
+  return {list, answer: list.indexOf(answer)};
+}
+function evQuestion(r) {
+  const src = r?.reviewedSource?.questions?.[r.pos];
+  const data = r?.data?.q?.[r.pos];
+  return {stem: src?.stem || data?.stem || '', options: src?.options || data?.opts || [], answer: src?.answer ?? data?.ans,
+    evidence: src?.evidence, evidenceLine: evEvidenceLine(r)};
+}
+function evPickOption(k) {
   const r = initCampaign().reading;
   if (!evActive(r)) return;
-  const st = evState(r), sentence = span.textContent, line = evEvidenceLine(r);
-  st.pick = sentence;
-  if (!line) {
-    Object.assign(st, {done: true, found: null, msg: '好，記住這一句，現在選答案。'});
-  } else if (evMatches(sentence, line)) {
+  const st = evState(r), opt = st.options;
+  if (!opt || !opt.list[k] || (st.wrongs || []).includes(k)) return;
+  st.pick = opt.list[k];
+  if (k === opt.answer) {
     Object.assign(st, {done: true, found: st.tries === 0, msg: '✓ 找到了！答案就藏在這裡。現在選答案。'});
   } else {
     st.tries += 1;
-    st.wrong = sentence;
+    st.wrongs = [...(st.wrongs || []), k];
     if (st.tries >= 2) Object.assign(st, {done: true, found: false, msg: '證據在黃色這裡。先讀這句，再選答案。'});
     else st.msg = '這句還不是。再看一次題目在問什麼，找有關的那一句。';
   }
@@ -95,45 +131,37 @@ readingScreen = function (...args) {
     const passage = document.querySelector('#app .stone-text');
     if (!passage) return;
     evWrap(passage);
-    const st = r.evidence?.[r.pos], line = evEvidenceLine(r), showHit = st?.done && line && (st.found !== null);
-    for (const span of passage.querySelectorAll('.ev-s')) {
-      if (showHit && evMatches(span.textContent, line)) span.classList.add(st.found ? 'ev-hit' : 'ev-show');
-      else if (st?.done && !line && st.pick === span.textContent) span.classList.add('ev-hit');
-      else if (!st?.done && st?.wrong === span.textContent) span.classList.add('ev-wrong');
+    const sentences = [...passage.querySelectorAll('.ev-s')].map(s => s.textContent);
+    let st = r.evidence?.[r.pos];
+    const line = evEvidenceLine(r);
+    if (r.phase === 'answer' && evActive(r)) {
+      const made = st?.options || evChoices(sentences, evQuestion(r), r.id + ':' + r.pos);
+      if (made) { st = evState(r); st.options = made; }
     }
+    const showHit = st?.done && line && (st.found !== null);
+    if (showHit) for (const span of passage.querySelectorAll('.ev-s')) if (evMatches(span.textContent, line)) span.classList.add(st.found ? 'ev-hit' : 'ev-show');
     if (r.phase !== 'answer') return;
     const choices = document.querySelector('#app .reading-choices');
-    if (evActive(r)) {
-      passage.classList.add('ev-mode');
-      passage.addEventListener('click', event => {
-        const span = event.target.closest?.('.ev-s');
-        if (!span || !evActive(initCampaign().reading)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        evPick(span);
-      }, true);
-      // 用鍵盤（Enter／空白鍵）按句子裡的字，也算選這一句；原本會直接查字義，句子選不到。
-      passage.addEventListener('keydown', event => {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
-        const span = event.target.closest?.('.ev-s');
-        if (!span || !evActive(initCampaign().reading)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        evPick(span);
-      }, true);
+    if (evActive(r) && st?.options) {
       for (const b of choices?.querySelectorAll('button') || []) b.disabled = true;
-      choices?.insertAdjacentHTML('beforebegin', '<p class="ev-ask" role="status">🔎 先在文章點一句：答案的證據在哪一句？（點句子裡任何一個字都可以）' +
-        (st?.msg ? '<br><b>' + E(st.msg) + '</b>' : '') + '</p>');
+      choices?.insertAdjacentHTML('beforebegin', '<div class="ev-ask" role="status">🔎 先選：答案的證據是哪一句？' +
+        (st.msg ? '<br><b>' + E(st.msg) + '</b>' : '') + evOptionsHTML(st) + '</div>');
     } else if (st?.msg) {
       choices?.insertAdjacentHTML('beforebegin', '<p class="ev-ask ev-done" role="status">' + E(st.msg) + '</p>');
     }
   } catch (error) { console.warn('證據句加入失敗', error); }
 };
+function evOptionsHTML(st) {
+  return '<div class="ev-options">' + st.options.list.map((x, k) => {
+    const wrong = (st.wrongs || []).includes(k);
+    return '<button type="button" class="ev-option' + (wrong ? ' ev-wrong' : '') + '" onclick="evPickOption(' + k + ')"' + (wrong ? ' disabled' : '') + '>' + E(x) + '</button>';
+  }).join('') + '</div>';
+}
 
 const evReadingAnswerBase = readingAnswer;
 readingAnswer = function (...args) {
   const r = initCampaign().reading;
-  if (evActive(r)) { note('先在文章點出證據句，再選答案。'); return; }
+  if (evActive(r) && r.evidence?.[r.pos]?.options) { note('先選出證據句，再選答案。'); return; }
   const n = r?.rows.length, pos = r?.pos;
   evReadingAnswerBase(...args);
   if (r && r.rows.length > n) {
@@ -147,9 +175,9 @@ readingAnswer = function (...args) {
   if (document.getElementById('evStyle')) return;
   const s = document.createElement('style');
   s.id = 'evStyle';
-  s.textContent = '.ev-mode .ev-s{cursor:pointer;border-radius:4px}.ev-mode .ev-s:hover{background:rgba(255,215,0,.25)}' +
+  s.textContent = '.ev-options{display:flex;flex-direction:column;gap:.4em;margin-top:.5em}.ev-ask .ev-option{text-align:left;white-space:normal;line-height:1.5;font-weight:400}.ev-option.ev-wrong{opacity:.6;text-decoration:line-through}' +
     '.ev-s.ev-hit{background:rgba(58,157,93,.22);outline:1px solid #3a9d5d}.ev-s.ev-show{background:rgba(255,215,0,.45)}' +
-    '.ev-s.ev-wrong{background:rgba(192,80,77,.18);text-decoration:line-through}' +
+    '' +
     '.ev-ask{margin:.6em 0;padding:.5em .7em;border-radius:8px;background:rgba(255,215,0,.15)}.ev-ask.ev-done{background:rgba(58,157,93,.12)}';
   document.head.appendChild(s);
 })();
