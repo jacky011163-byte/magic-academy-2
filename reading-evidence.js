@@ -72,13 +72,28 @@ const EV_STOP = new Set('the and for that with was were his her him she they the
 function evWords(s) { return new Set(evNorm(s).split(' ').filter(w => w.length > 2 && !EV_STOP.has(w))); }
 // 人工核對後排除的干擾句（那一句也說得通）：鍵是題目，值是句子開頭。
 const EV_BAN = {
+  'In "It\'s still in my math book," what does "It" mean?': ['It\'s still in my math book'],
   "How will Ken's class get to the farm?": ['The bus will leave school', 'We were going to take a train']
 };
 // 主旨、順序、推論這類題目,好幾句都能當證據,太主觀,不出「選證據」
-const EV_SKIP = /mainly|mostly about|main idea|best title|correct order|writing this email|write this email|can we learn|can we infer|NOT said|NOT part|NOT get|How many examples|wet in every part|How do we know the Sun won|This list might be about/i;
+const EV_SKIP = /mainly|mostly about|main idea|best title|correct order|writing this email|write this email|can we learn|can we infer|NOT said|NOT part|NOT get|How many examples|wet in every part|How do we know the Sun won|This list might be about|friend most likely change her ways/i;
+// 證據要兩處不相鄰的句子才完整時，手寫整組選項（第一個是正解；干擾項也用兩句，長度不洩題）
+const EV_FIXED = {
+  "Why will Kevin's mom love his plant?": [
+    'First, Kevin gave his cactus to Rita, and Rita gave her mint to Kevin. […] "My mom will love mine. She cooks with it every day."',
+    'Kevin brought a cactus, Rita brought a mint plant, and Joy brought a tiny tomato plant. […] Rita took Joy\'s tomato plant instead.',
+    'Then Joy wanted the cactus, so Rita gave it to Joy. Rita took Joy\'s tomato plant instead.',
+    'Our class had a plant swap on Friday. Each student brought one small plant.'
+  ]
+};
 function evChoices(sentences, q, seed) {
   const line = q.evidenceLine || '';
   if (!line || EV_SKIP.test(q.stem)) return null;
+  const fixed = EV_FIXED[q.stem];
+  if (fixed) {
+    const list = [...fixed].sort((a, b) => evHash(seed + '|' + a) - evHash(seed + '|' + b));
+    return {list, answer: list.indexOf(fixed[0])};
+  }
   const right = sentences.filter(x => evMatches(x, line));
   // 證據跨三句以上多半是整段主旨,不出題;跨兩句時干擾項也用相鄰兩句,長度才不會洩漏答案
   if (right.length > 2) return null;
