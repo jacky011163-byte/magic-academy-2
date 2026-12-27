@@ -50,7 +50,7 @@ function petCarePanel(subject,pet,stage){
       '<p role="status">'+E(r.message||'')+'</p>';
     if(!r.done){
       const isListening=petCareUsesAudio(subject,r.mode);
-      challenge+=(isListening?focusButton('播放音訊',"playPetCare('"+subject+"')")+
+      challenge+=(isListening?focusButton('播放音訊',"playPetCare('"+subject+"')")+(typeof listenSpeedBar==='function'?listenSpeedBar():'')+
         focusButton('看文字提示',"showPetCareText('"+subject+"')"):subject==='english'?'<p>選出正確寫法</p>':'')+
         (!isListening||r.textHelp?'<p class="academy-pet-care-prompt">'+E(prompt)+'</p>':'')+
         '<div class="academy-pet-actions">'+choices.map((choice,i)=>focusButton(choice,
@@ -81,6 +81,7 @@ function playPetCare(subject){
   }else{
     const audio=new SpeechSynthesisUtterance(r.question.prompt);
     audio.lang='en-US';
+    audio.rate=typeof listenSpeed==='function'?listenSpeed():1;
     r.message='播放中…';
     const update=message=>{
       if(careRound!==r||r.done) return;

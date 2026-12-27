@@ -135,7 +135,7 @@ function playListening(rate = 0.85) {
   if (!listeningAvailable()) { note('此裝置沒有語音朗讀功能，請按「我不熟悉」或請家長協助。'); return; }
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'en-US'; u.rate = rate;
+  u.lang = 'en-US'; u.rate = rate * listenSpeed();
   u.onerror = () => note('播放沒有成功，請檢查音量後再按一次。');
   speechSynthesis.speak(u);
   a.listenPlays = a.listenPlays || {};
@@ -152,7 +152,7 @@ quest = function () {
   if (q[5] === 'cloze') box.textContent = box.textContent.replace(/（詞義：[^（）]*）\s*$/, '');
   if (q[5] !== 'listen' || !q[8]?.listen) return;
   box.insertAdjacentHTML('afterend', '<div class="actions listen-actions">' +
-    btn('🔊 播放', 'playListening(0.85)', 'primary') + btn('🐢 慢慢再聽一次', 'playListening(0.6)') + '</div>');
+    btn('🔊 播放', 'playListening(0.85)', 'primary') + listenSpeedBar() + '</div>');
   const key = a.id + ':' + a.pos;
   if (!a.waiting && listeningAutoPlayed !== key) { listeningAutoPlayed = key; setTimeout(() => playListening(0.85), 300); }
 };
