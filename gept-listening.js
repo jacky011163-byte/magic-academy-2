@@ -14,7 +14,8 @@ function listenBank() { return typeof GEPT_LISTEN_BANK === 'undefined' ? [] : GE
 function listenItem(id) { return listenBank().find(x => x.id === id) || null; }
 function listenDay() { return poolDay(missionDate()); }
 function listenToday(day = listenDay()) {
-  return poolDate(day) && new Date(day + 'T00:00:00Z').getUTCDay() !== 0 && listenBank().length > 0;
+  // 試做版（?trial=）星期天也開聽力，方便家長試聽；正式版星期天照舊休息。
+  return poolDate(day) && (new Date(day + 'T00:00:00Z').getUTCDay() !== 0 || !!window.TZ_TRIAL) && listenBank().length > 0;
 }
 function listenPerPart() { return LISTEN_PER_PART; } // 家長 12/17：每天 4 題
 function listenRuns(day = listenDay()) { return listenStore().runs.filter(r => r.day === day); }
