@@ -34,7 +34,7 @@ const CNMIX_APPX_QS = (typeof CNMIX_APPS_CHALLENGE === 'undefined' ? [] : CNMIX_
   cnMixQuestion('appx', 'cnmix-appx-' + a + '-' + n, q,
     {skill: '長篇閱讀挑戰', origin: '國中程度名篇', source: p.note || p.author, appIndex: a, ...(p.clueFirst ? {clueFirst: true} : {}), ...cnMixPassage(p, 'cnmix-appx-' + a)})));
 const CNMIX_CLS_QS = CNMIX_CLS.map((p, c) => p.qs.map((q, n) => cnMixQuestion('classic', 'cnmix-cls-' + c + '-' + n, q,
-  {skill: /^虛字題/.test(q[0]) ? '文言虛字' : '文言閱讀', origin: '文言名篇', source: p.author, ...cnMixPassage(p, 'cnmix-cls-' + c)})));
+  {skill: /^虛字題/.test(q[0]) ? '文言虛字' : '文言閱讀', origin: '文言名篇', source: p.author, ...(p.clueFirst ? {clueFirst: true} : {}), ...cnMixPassage(p, 'cnmix-cls-' + c)})));
 const CNMIX_XUZI_QS = CNMIX_XUZI.map((q, i) => cnMixQuestion('xuzi', 'cnmix-xuzi-' + i, q,
   {skill: '文言虛字', origin: '古文名句', source: '例句出自《論語》與古文名篇'}));
 // 優先複習題放最前面（同類題中先出）；原有題目編號不變，作答紀錄照舊對得上。
@@ -159,8 +159,8 @@ function cnMixClassic(base, day, history) {
   // 先開沒做過的篇（一次最多 5 題）；都開過了，再做之後補進舊篇、還沒做過的題；都做完才回到「舊題 3 題＋虛字 2 題」。
   const ranked = CNMIX_CLS_QS.map((qs, c) => {
     const rows = history.filter(row => row.question?.passageId === 'cnmix-cls-' + c), done = new Set(rows.map(row => row.question.id));
-    return {c, qs, used: rows.length > 0, fresh: qs.filter(q => !done.has(q.id)), last: String(rows.at(-1)?.day || '')};
-  }).sort((x, y) => Number(x.used) - Number(y.used) || Number(!x.fresh.length) - Number(!y.fresh.length) || x.last.localeCompare(y.last) || x.c - y.c);
+    return {c, qs, used: rows.length > 0, fresh: qs.filter(q => !done.has(q.id)), last: String(rows.at(-1)?.day || ''), first: !rows.length && !!CNMIX_CLS[c].first};
+  }).sort((x, y) => Number(y.first) - Number(x.first) || Number(x.used) - Number(y.used) || Number(!x.fresh.length) - Number(!y.fresh.length) || x.last.localeCompare(y.last) || x.c - y.c);
   const top = ranked[0];
   if (top.fresh.length) return {list: top.fresh.slice(0, 5), own: true};
   if (!base.length) return {list: top.qs.slice(0, 5), own: true};
@@ -178,9 +178,10 @@ function cnMixClassicA(day, history) {
   }).filter(x => !x.today);
   const old = x => x.used && (Date.parse(day) - Date.parse(x.last)) / 864e5 >= 3;
   const byAge = (x, y) => Number(y.missed) - Number(x.missed) || x.last.localeCompare(y.last) || x.c - y.c;
-  const pick = info.filter(x => x.used && x.due).sort(byAge)[0] || info.filter(old).sort(byAge)[0];
+  // 模考錯題加的新篇（first）：還沒讀過時，排在舊篇複習前面；到期回測仍最先。
+  const pick = info.filter(x => x.used && x.due).sort(byAge)[0] || info.find(x => !x.used && CNMIX_CLS[x.c].first) || info.filter(old).sort(byAge)[0];
   let list;
-  if (pick) list = pick.ranked.slice(0, 3);
+  if (pick) list = (pick.used ? pick.ranked : pick.qs).slice(0, 3);
   else {
     const fresh = info.find(x => !x.used), any = info.filter(x => x.used).sort((x, y) => x.last.localeCompare(y.last) || x.c - y.c)[0];
     list = fresh ? fresh.qs.slice(0, 3) : any ? any.ranked.slice(0, 3) : [];
