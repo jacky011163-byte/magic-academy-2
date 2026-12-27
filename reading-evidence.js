@@ -72,7 +72,7 @@ const EV_STOP = new Set('the and for that with was were his her him she they the
 function evWords(s) { return new Set(evNorm(s).split(' ').filter(w => w.length > 2 && !EV_STOP.has(w))); }
 // 人工核對後排除的干擾句（那一句也說得通）：鍵是題目，值是句子開頭。
 const EV_BAN = {
-/*BAN*/
+  "How will Ken's class get to the farm?": ['The bus will leave school', 'We were going to take a train']
 };
 // 主旨、順序、推論這類題目,好幾句都能當證據,太主觀,不出「選證據」
 const EV_SKIP = /mainly|mostly about|main idea|best title|correct order|writing this email|write this email|can we learn|can we infer|NOT said|NOT part|NOT get|How many examples|wet in every part|How do we know the Sun won|This list might be about/i;
@@ -89,7 +89,8 @@ function evChoices(sentences, q, seed) {
   const ban = (EV_BAN[q.stem] || []).map(evNorm);
   const key = evWords(q.options?.[q.answer] || '');
   const overlap = x => [...evWords(x)].filter(w => key.has(w)).length;
-  const usable = x => evNorm(x).split(' ').length >= 4 && !/[\u4e00-\u9fff]/.test(x) &&
+  // 正解是文字句時，表格列常常也能證明答案，不當干擾句；正解本身是表格列時照舊用其他列
+  const usable = x => (line.includes('|') || !x.includes('|')) && evNorm(x).split(' ').length >= 4 && !/[\u4e00-\u9fff]/.test(x) &&
     !others.some(o => evMatches(x, o)) && !ban.some(b => evNorm(x).startsWith(b));
   const wrong = [...new Set(units.filter(u => u.every(usable)).map(u => u.join(' ')))]
     .sort((a, b) => overlap(a) - overlap(b) || evHash(seed + a) - evHash(seed + b)).slice(0, 3);

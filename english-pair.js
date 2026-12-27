@@ -93,9 +93,12 @@ function pairOptions(p, qi) {
   const q = p.qs[qi], list = pairSentences(p), seed = p.id + ':' + qi;
   const answers = q.e.map(slot => list.findIndex(s => s.tag && slot.includes(s.tag)));
   const ban = PAIR_BAN[seed] || [];
-  const wrong = list.map((s, i) => i).filter(i => !q.e.some(slot => slot.includes(list[i].tag)) && list[i].text.split(/\s+/).length >= 4 &&
-    !ban.some(b => list[i].text.trim().startsWith(b)))
-    .sort((a, b) => evHash(seed + list[a].text) - evHash(seed + list[b].text)).slice(0, 2);
+  const usable = i => list[i].text.split(/\s+/).length >= 4 && !ban.some(b => list[i].text.trim().startsWith(b));
+  const order = ids => ids.sort((a, b) => evHash(seed + list[a].text) - evHash(seed + list[b].text));
+  const all = list.map((s, i) => i);
+  const wrong = order(all.filter(i => !q.e.some(slot => slot.includes(list[i].tag)) && usable(i))).slice(0, 2);
+  // 有標記的句子不夠時，用同篇沒標記的句子補滿兩個干擾項
+  if (wrong.length < 2) wrong.push(...order(all.filter(i => !list[i].tag && usable(i))).slice(0, 2 - wrong.length));
   return [...answers, ...wrong].sort((a, b) => a - b); // 照文章順序排
 }
 
