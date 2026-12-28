@@ -34,7 +34,7 @@
 .math-fig .shade{stroke:#8f8f8f;stroke-width:8;fill:none}
 .math-fig .rope{stroke:#b3403a;stroke-width:3;fill:none}
 .math-fig rect.none{fill:#fffdf4}
-.math-fig circle.gray,.math-fig rect.gray{fill:#c9c4b4}
+.math-fig circle.gray,.math-fig rect.gray,.math-fig path.gray{fill:#c9c4b4}
 .math-fig circle.white,.math-fig rect.white{fill:#fffdf4}
 .math-fig .water{fill:#a9d3e8}
 .math-fig .col{fill:#b98f4a;stroke:#5b4a22;stroke-width:1.5}
