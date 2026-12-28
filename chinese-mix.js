@@ -114,16 +114,74 @@ function cnMixRoundRobin(list, weak) {
   for (let i = 0; out.length < list.length; i++) for (const g of order) { const x = groups.get(g)?.[i]; if (x) out.push(x); }
   return out;
 }
-function cnMixSound(list, isB, history, weak) {
-  const seen = new Set(history.map(row => cn40Family(row.question)));
-  const review = list.filter(q => q.scheduledProbe || seen.has(cn40Family(q)));
-  const fresh = list.filter(q => !review.includes(q));
-  // 到期回測先出，再依四類輪流（題目池裡的題都標成回測，沒輪流時字義、文言題永遠排不到）。
-  const reviewSorted = [...cnMixRoundRobin(review.filter(q => q.scheduledProbe), weak), ...cnMixRoundRobin(review.filter(q => !q.scheduledProbe), weak)];
-  if (isB) return [...reviewSorted, ...cnMixRoundRobin(fresh, weak)].slice(0, 10);
-  const r = reviewSorted.slice(0, 10), f = cnMixRoundRobin(fresh, weak).slice(0, 20 - r.length);
-  const rest = [...reviewSorted, ...fresh].filter(q => !r.includes(q) && !f.includes(q));
-  return [...f, ...r, ...rest].slice(0, 20);
+// 形音義回測日（家長 12/12：國文只排第 3 天和第 14 天兩次回測）。
+// 用作答日期算：最後一次答錯後，第 3 天以後還沒再做過 → 到期 3；第 14 天以後還沒再做過 → 到期 14。
+// 不靠題目上的回測標記，因為題目池的題沒有記這個標記，舊算法會讓答錯過的題從第 3 天起天天到期。
+function cnMixSoundDue(rows, day) {
+  const miss = rows.findLast(row => row.correct === false);
+  if (!miss?.day) return 0;
+  const gap = d => Math.round((Date.parse(d) - Date.parse(miss.day)) / 86400000);
+  const later = rows.filter(row => row.day > miss.day).map(row => gap(row.day)), elapsed = gap(day);
+  if (elapsed >= 14 && !later.some(g => g >= 14)) return 14;
+  if (elapsed >= 3 && !later.some(g => g >= 3)) return 3;
+  return 0;
+}
+// 形音義選題（家長 12/28「排除一直重複出題的結果」）：
+// 1. 到期回測（答錯後第 3、14 天）先出，最多佔一半；
+// 2. 沒做過的新題補上；
+// 3. 還不夠才用做過的題：上次答錯的先，再來答對次數少、最久沒做的；答錯後已經答對 2 次的放最後。
+// 只是題目池第 1 級、或以前做過，不再算到期（舊規則讓答對過的題隔 1–2 天一直回來）。
+function cnMixSoundBank() {
+  if (typeof cn80Pool !== 'function') return [];
+  const base = typeof cn33Questions !== 'undefined' ? cn33Questions : [];
+  return [...new Map([...base, ...cn80Pool()].filter(q => !q.passageId && !cn60SeasonTerms(q) &&
+    (cn60IsSound(q) || /字形|改錯字/.test(q.skill || ''))).map(q => [q.id, q])).values()];
+}
+function cnMixSound(list, isB, history, weak, day) {
+  const byFamily = Map.groupBy(history, row => cn40Family(row.question));
+  const size = isB ? 10 : 20;
+  const info = new Map(list.map(q => {
+    const rows = byFamily.get(cn40Family(q)) || [], miss = rows.findLast(row => row.correct === false);
+    return [q, {rows, due: rows.length ? cnMixSoundDue(rows, day) : 0, lastWrong: rows.at(-1)?.correct === false,
+      rights: rows.filter(row => row.correct === true && (!miss || row.time > miss.time)).length, last: String(rows.at(-1)?.day || '')}];
+  }));
+  // 到期的錯題不在候選題裡時，從作答紀錄找回那一題（形音義做過的題），錯題照樣按第 3、14 天回來。
+  const listFamilies = new Set(list.map(q => cn40Family(q)));
+  for (const [family, rows] of byFamily) {
+    if (listFamilies.has(family) || !rows.some(row => row.question?.dailyCategory === '形音義')) continue;
+    const d = cnMixSoundDue(rows, day);
+    if (!d) continue;
+    const q = cn40QuestionSnapshot({...rows.findLast(row => row.correct === false).question}, 'sound:due');
+    const miss = rows.findLast(row => row.correct === false);
+    info.set(q, {rows, due: d, lastWrong: rows.at(-1)?.correct === false,
+      rights: rows.filter(row => row.correct === true && row.time > miss.time).length, last: String(rows.at(-1)?.day || '')});
+    list = [...list, q];
+  }
+  const due = list.filter(q => info.get(q).due > 0), fresh = list.filter(q => !info.get(q).rows.length);
+  const dueSorted = cnMixRoundRobin(due, weak), cap = size / 2;
+  // 新題不夠時，從國文題庫補沒做過的字音、字形題（不含四季時間詞）。
+  const need = size - Math.min(cap, due.length) - fresh.length;
+  if (need > 0) {
+    const used = new Set(list.map(q => cn40Family(q)));
+    for (const q of cnMixSoundBank()) {
+      if (fresh.length >= size - Math.min(cap, due.length)) break;
+      const family = cn40Family(q);
+      if (used.has(family) || byFamily.has(family)) continue;
+      used.add(family);
+      const snap = cn40QuestionSnapshot({...q, dailyCategory: '形音義'}, 'sound:bank');
+      info.set(snap, {rows: [], due: 0, lastWrong: false, rights: 0, last: ''});
+      fresh.push(snap);
+    }
+  }
+  // 做過又沒到期的題只在題目不夠時補：最近 2 天做過的放最後，答錯後已答對 2 次的再往後。
+  const recent = x => x.last && (Date.parse(day) - Date.parse(x.last)) / 86400000 <= 2;
+  const rest = list.filter(q => info.get(q).rows.length && !info.get(q).due).sort((a, b) => {
+    const x = info.get(a), y = info.get(b);
+    return Number(recent(x)) - Number(recent(y)) || Number(x.rights >= 2) - Number(y.rights >= 2) ||
+      Number(y.lastWrong) - Number(x.lastWrong) || x.rights - y.rights || x.last.localeCompare(y.last);
+  });
+  const chosen = [...new Set([...dueSorted.slice(0, cap), ...cnMixRoundRobin(fresh, weak), ...dueSorted.slice(cap), ...rest])].slice(0, size);
+  return cnMixRoundRobin(chosen, weak).map(q => ({...q, scheduledProbe: info.get(q).due > 0, cn60ReviewWindow: info.get(q).due}));
 }
 
 function cnMixCommon(day, history, weak) {
@@ -200,7 +258,7 @@ poolMakeSnapshot = function (key, day, ...rest) {
   if (!snap?.chineseItems) return snap;
   try {
     const items = snap.chineseItems, history = cn40First(), weak = cnMixWeak();
-    items.sound = cnMixReslot(cnMixSound(items.sound || [], isB, history, weak), 'sound');
+    items.sound = cnMixReslot(cnMixSound(items.sound || [], isB, history, weak, day), 'sound');
     items.idiom = cnMixReslot((items.idiom || []).slice(0, 10), 'idiom');
     items.common = isB ? [] : cnMixSnap(cnMixCommon(day, history, weak), 'common');
     items.app = wed ? cnMixSnap(cnMixApp(day, history), 'app') : [];
