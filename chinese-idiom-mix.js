@@ -19,10 +19,16 @@ function cnIdiomName(q) {
   return q.idiomKind === 'near' ? family : String(family).replace(/^成語[^：:\-]*[：:\-]\s*/, '');
 }
 const cnIdiomDays = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5;
-// 到期回測：沿用第 3、14 天的規則；間隔夠久以後已經答對過的，不再重複排。
+// 到期回測（家長 12/28「成語改回3.14天」）：從最近一次答錯算，滿第 3 天考一次、滿第 14 天再考一次；
+// 那之後答對過就不再排，又答錯就從那天重新算。
 function cnIdiomDue(list, day) {
-  const due = cn60ReviewWindow(list, day), miss = due && list.findLast(r => !r.correct);
-  return due && list.some(r => r.correct && r.time > miss.time && cnIdiomDays(miss.day, r.day) >= due) ? 0 : due;
+  const miss = list.findLast(r => r.correct === false);
+  if (!miss?.day) return 0;
+  const gap = d => Math.round(cnIdiomDays(miss.day, d));
+  const later = list.filter(r => r.day > miss.day).map(r => gap(r.day)), elapsed = gap(day);
+  if (elapsed >= 14 && !later.some(g => g >= 14)) return 14;
+  if (elapsed >= 3 && !later.some(g => g >= 3)) return 3;
+  return 0;
 }
 
 function cnIdiomPlan(base, day, history) {
@@ -55,7 +61,8 @@ function cnIdiomPlan(base, day, history) {
   const review = (test, due) => [...rows.keys()].filter(name => byName.has(name) && test(about(name)))
     .sort((a, b) => about(a).last.localeCompare(about(b).last))
     .forEach(name => { const x = variant(name).find(v => !today.has(v.q.id)); if (x && out.length < CNIDIOM_SIZE - CNIDIOM_NEW) add(x.q, name, x.kind, due ? about(name).due : 0); });
-  for (const q of base) if (q.scheduledProbe) add(q, cnIdiomName(q), cnIdiomKind(q), about(cnIdiomName(q)).due || -1); // 1. 題目池排好的到期回測
+  // 1. 題目池排好的回測：也要照第 3、14 天到期才出；從沒答錯過或還沒到期的，不再每天排在前面。
+  for (const q of base) if (q.scheduledProbe && about(cnIdiomName(q)).due > 0) add(q, cnIdiomName(q), cnIdiomKind(q), about(cnIdiomName(q)).due);
   // 2. 其他答錯過、到第 3／14 天的。至少留 2 題給分辨和用法，排不下的隔天再出。
   review(x => x.due > 0, true);
   review(x => x.miss && x.last < day, false);    // 　 上次答錯
