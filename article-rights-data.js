@@ -149,6 +149,12 @@ const ARTICLE_RIGHTS = {"version":1,"updated":"2026-12-16","rule":"臺灣著作�
 "cn-p-own-bakery":{"title":"兩家麵包店","author":"本站自編","died":null,"url":"","edition":"自編白話文","license":"自編","publicFrom":"2026-12-28","note":"本站自己寫的文章，可公開。"},
 "cn-p-own-sister":{"title":"甜蜜的麻煩","author":"本站自編","died":null,"url":"","edition":"自編白話文","license":"自編","publicFrom":"2026-12-28","note":"本站自己寫的文章，可公開。"},
 "cnmix-cls:引嬰投江":{"title":"引嬰投江","author":"《呂氏春秋・察今》節選","died":null,"era":"古籍","url":"","edition":"《呂氏春秋・察今》節選原文；題目自編","license":"公有領域","publicFrom":"古籍","note":"古代作品，已無著作財產權。"},
-"cnmix-cls:亡鈇意鄰":{"title":"亡鈇意鄰","author":"《列子・說符》節選","died":null,"era":"古籍","url":"","edition":"《列子・說符》節選原文；題目自編","license":"公有領域","publicFrom":"古籍","note":"古代作品，已無著作財產權。"}
+"cnmix-cls:亡鈇意鄰":{"title":"亡鈇意鄰","author":"《列子・說符》節選","died":null,"era":"古籍","url":"","edition":"《列子・說符》節選原文；題目自編","license":"公有領域","publicFrom":"古籍","note":"古代作品，已無著作財產權。"},
+"cnmix-cls:鞠武報太子丹書":{"title":"鞠武報太子丹書","author":"《燕丹子》卷上","died":null,"era":"古籍","url":"","edition":"原文（依通行版本）；題目自編","license":"公有領域","publicFrom":"古籍","note":"古代作品，已無著作財產權。"},
+"cnmix-cls:詠梅兩首（天淨沙）":{"title":"詠梅兩首（天淨沙）","author":"商衟（元代）","died":null,"era":"古籍","url":"","edition":"原文（依通行版本）；題目自編","license":"公有領域","publicFrom":"古籍","note":"古代作品，已無著作財產權。"},
+"cnmix-cls:與浩初上人同看山寄京華親故":{"title":"與浩初上人同看山寄京華親故","author":"柳宗元（唐代）","died":null,"era":"古籍","url":"","edition":"原文（依通行版本）；題目自編","license":"公有領域","publicFrom":"古籍","note":"古代作品，已無著作財產權。"},
+"cnmix-cls:泰山之力":{"title":"泰山之力","author":"《酉陽雜俎》卷十二","died":null,"era":"古籍","url":"","edition":"原文（依通行版本）；題目自編","license":"公有領域","publicFrom":"古籍","note":"古代作品，已無著作財產權。"},
+"cnmix-cls:黃鵠舉矣":{"title":"黃鵠舉矣","author":"《韓詩外傳》卷二（節選）","died":null,"era":"古籍","url":"","edition":"原文（依通行版本）；題目自編","license":"公有領域","publicFrom":"古籍","note":"古代作品，已無著作財產權。"},
+"cnmix-cls:三十而立":{"title":"三十而立","author":"《北夢瑣言》（《太平廣記》卷二百六十二引）","died":null,"era":"古籍","url":"","edition":"原文（依通行版本）；題目自編","license":"公有領域","publicFrom":"古籍","note":"古代作品，已無著作財產權。"}
 },
 "review":[{"title":"自求進步","author":"林語堂","died":1976,"publicFrom":"2027-01-01","action":"2027-01-01 起重新審核：確認版本是原著（不是翻譯或改寫）後，才能收全文。"}]};
