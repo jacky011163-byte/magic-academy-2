@@ -219,6 +219,7 @@
 ## 10. 程式架構速覽
 - 純靜態網站（無 package.json、無建置步驟），GitHub Pages 由 main 根目錄部署。
 - `index.html` 以 `<script type="text/tingzhen-game">` 列出約 96 支程式；`storage-bootstrap.js` 依序載入，失敗重試 2 次。**順序即相依順序**，新增程式檔要登記在 `index.html` 並放在正確位置。
+- 英文首頁「晨光森林」外觀（家長 2026-12-30「就用這個風格」）：`dawn-home.js`＋`dawn-home.css`＋`assets/dawn/`（GPT 繪製）。只疊外觀，不改原本的卡片、按鈕和存檔；`#app` 出現英文首頁才加 `body.dawn-home`，其他頁面照舊，出錯就退回原本外觀。首頁多一種卡片時，在 `DAWN_ICONS` 補圖示（沒補也能用，只是沒有圖）。圖片只在 CSS 引用，試做連結才讀得到。
 - 項目各自一回的邏輯在 `item-rounds.js`（每個項目的回數、完成後換新題、5 金幣＋5 寶石、首頁卡片）；題目池每回的題量在 `practice-pool.js` 的 `POOL_ITEM_SIZES` 與 `poolMakeSnapshot`。獎勵紀錄存在 `itemRewards`（新增欄位，退回舊版時舊版會忽略它）。
 - 新單元、考試題型每回的獎勵在 `round-rewards.js`，紀錄存在 `roundRewards`（每一回只領一次；新欄位，退回舊版時舊版會忽略它）。
 - 資料檔（`*-data.js`、`practice-pool-data.js`、`exam-data.js`）與邏輯檔分開；改題目優先動資料檔。

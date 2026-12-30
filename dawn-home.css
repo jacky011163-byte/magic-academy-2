@@ -1,0 +1,155 @@
+/* 英文首頁「晨光森林」。所有規則都要在 body.dawn-home 或 .dawn- 底下，其他頁面不受影響。 */
+@font-face{font-family:"Dawn Serif";src:url(assets/dawn/noto-serif-tc-900-subset.woff2) format("woff2");font-weight:900;font-display:swap}
+.dawn-purse{display:none}
+body.dawn-home,.dawn-party{--teal:#1d4840;--teal2:#133630;--green:#4b6e3f;--card:#fffaf0;--dink:#4a2a18;--soft:#6b4a33;--serif:"Dawn Serif","Noto Serif TC","Songti TC","PMingLiU",serif}
+body.dawn-home{color-scheme:light;background:#fef3dd;color:var(--dink);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+body.dawn-home :focus-visible{outline:4px solid #e08a2c;outline-offset:3px}
+
+body.dawn-home>header{display:flex;flex-wrap:nowrap;align-items:center;gap:6px 20px;background:#fffaf0;color:var(--dink);padding:9px clamp(16px,2.5vw,40px);border:0;box-shadow:0 2px 10px #4a2a1833;position:relative;z-index:2}
+body.dawn-home>header>b{font:900 25px/1.3 var(--serif);color:var(--teal);white-space:nowrap;letter-spacing:0}
+body.dawn-home>header>b small,body.dawn-home #walletNav,body.dawn-home #walletBalance{display:none!important}
+body.dawn-home>header nav{display:flex;flex-wrap:nowrap;flex:1;justify-content:center;gap:4px;margin:0;width:auto}
+body.dawn-home>header nav button{flex:none;width:auto;min-width:0;min-height:46px;margin:0;font:900 18px/1.3 var(--serif);color:var(--dink);background:none;border:0;box-shadow:none;border-radius:99px;padding:8px 17px;white-space:nowrap}
+body.dawn-home>header nav button[hidden]{display:none}
+body.dawn-home>header nav button:hover{background:#f3e3c2}
+body.dawn-home>header nav button[aria-current]{background:var(--teal);color:#fff7e8;box-shadow:inset 0 0 0 2px #e3bb6b}
+body.dawn-home .dawn-purse{display:flex;gap:14px;align-items:center}
+.dawn-money{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.dawn-money b{font:900 22px/1.2 var(--serif)}
+.dawn-money small{font-size:14px;color:inherit}
+.dawn-money-twd b{font-size:17px}
+.dawn-money-pic{width:36px;height:36px;background:center/contain no-repeat}
+.dawn-money-coin .dawn-money-pic{background-image:url(assets/dawn/icon_coin.webp)}
+.dawn-money-gem .dawn-money-pic{background-image:url(assets/dawn/icon_gem.webp)}
+body.dawn-home #saved{color:var(--soft);font-size:13px;max-width:9em;text-align:right}
+
+/* .dawn-art 和背景圖同比例，人物用 % 對準圖裡的位置 */
+body.dawn-home #app{position:relative;isolation:isolate;overflow:hidden;max-width:none;width:auto;margin:0;min-height:66.67vw;padding:clamp(14px,1.6vw,30px) max(2.5%,57.5% - 1000px) 24px 42.5%}
+.dawn-art{position:absolute;z-index:-1;left:0;top:0;height:100%;aspect-ratio:3/2;pointer-events:none}
+.dawn-art i,.dawn-foot{background:center/contain no-repeat}
+.dawn-art i{position:absolute}
+.dawn-art .dawn-back{inset:0;background-size:100% 100%;background-image:url(assets/dawn/bg_desktop.webp)}
+.dawn-foot{display:none}
+
+body.dawn-home #app h1,body.dawn-home #app h2{font-family:var(--serif);font-weight:900;color:var(--dink)}
+body.dawn-home #app>.panel{color:var(--dink);background:var(--card);border:0;border-radius:20px;box-shadow:inset 0 0 0 2px #dcc296,0 3px 8px #4a2a1824;padding:16px 18px;margin:0 0 14px}
+body.dawn-home #app>.panel:before{content:none}
+body.dawn-home #app>.dawn-main,body.dawn-home #app>.dawn-extra{background:none;box-shadow:none;padding:0;border-radius:0}
+body.dawn-home #app>p[role=status]{background:var(--card);color:var(--dink);border-radius:14px;padding:8px 14px;margin:0 0 12px;text-align:center}
+body.dawn-home .dawn-main .focus-heading{display:block;text-align:center;margin-bottom:12px}
+body.dawn-home #app .focus-kicker{color:var(--soft);font-size:15px;letter-spacing:.02em}
+body.dawn-home #app .dawn-main h1{font-size:clamp(36px,3.8vw,56px);line-height:1.15;letter-spacing:.04em;margin:0}
+.dawn-stars{display:flex;justify-content:center;gap:6px;font-size:36px;line-height:1.1}
+.dawn-stars i{font-style:normal;color:#cdbda6;-webkit-text-stroke:1.500px #9c8769}
+.dawn-stars i.on{color:#f3b83c;-webkit-text-stroke-color:#a86d12}
+body.dawn-home #app .focus-total{display:block;color:var(--soft);font-size:18px}
+body.dawn-home #app .focus-total.dawn-same{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+body.dawn-home #app .focus-quiet{color:var(--soft);font-size:16px;line-height:1.4;margin:2px 0;text-align:center}
+body.dawn-home #app .dawn-main>p{text-align:center;margin:8px 0 0;font-size:16px}
+
+body.dawn-home #app .focus-task-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+body.dawn-home #app .dawn-main .focus-task-grid{grid-template-columns:1.35fr 1fr 1fr}
+body.dawn-home #app .focus-task{background:var(--card);border:0;border-radius:20px;box-shadow:inset 0 0 0 2px #dcc296,0 3px 8px #4a2a1824;padding:12px;min-width:0}
+body.dawn-home #app .dawn-card{display:flex;flex-direction:column;align-items:center;text-align:center}
+.dawn-pic{order:1;display:block;width:100%;flex:1 0 76px;max-height:110px;background:center/contain no-repeat;margin:4px 0}
+.dawn-pic-grammar{background-image:url(assets/dawn/icon_grammar.webp)}
+.dawn-pic-vocabulary{background-image:url(assets/dawn/icon_vocabulary.webp)}
+.dawn-pic-reading{background-image:url(assets/dawn/icon_reading.webp)}
+.dawn-pic-listening{background-image:url(assets/dawn/icon_listening.webp)}
+.dawn-pic-evidence{background-image:url(assets/dawn/icon_evidence.webp)}
+.dawn-pic-grammar-weak{background-image:url(assets/dawn/icon_grammar_weak.webp)}
+.dawn-pic-vocabulary-weak{background-image:url(assets/dawn/icon_vocabulary_weak.webp)}
+.dawn-pic-grammar-card{background-image:url(assets/dawn/icon_grammar_card.webp)}
+/* 標題、圖示、說明的順序用 order 排；display:contents 讓原本的外層不佔位 */
+body.dawn-home #app .dawn-card .focus-task-info{display:contents}
+body.dawn-home #app .dawn-card .focus-task-title{order:0;display:flex;flex-direction:column;align-items:center;gap:2px;width:100%}
+body.dawn-home #app .dawn-card h2{font-size:24px;line-height:1.25;white-space:nowrap}
+body.dawn-home #app .focus-task-status{font-size:14px;font-weight:700;background:none;color:var(--soft);padding:1px 12px;border-radius:8px}
+body.dawn-home #app .focus-task[data-recommended] .focus-task-status{background:#a94d2b;color:#fff7e8}
+body.dawn-home #app .focus-task[data-task-state=complete] .focus-task-status{background:var(--green);color:#fff}
+body.dawn-home #app .dawn-card .focus-quiet{order:2}
+body.dawn-home #app .dawn-card .focus-task-meter{order:3;display:flex;width:100%;margin:4px 0 0;gap:8px}
+body.dawn-home #app .focus-task-meter span{font-size:15px;color:var(--soft)}
+body.dawn-home #app progress{appearance:none;-webkit-appearance:none;border:0;height:12px;border-radius:9px;background:#ead9b9;overflow:hidden}
+body.dawn-home #app progress::-webkit-progress-bar{background:#ead9b9}
+body.dawn-home #app progress::-webkit-progress-value{background:#5d8a43;border-radius:9px}
+body.dawn-home #app progress::-moz-progress-bar{background:#5d8a43;border-radius:9px}
+body.dawn-home #app .dawn-card .focus-task-actions{order:4;display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;width:100%;margin-top:auto;padding-top:8px}
+body.dawn-home #app .focus-task .focus-task-actions button,.dawn-party button{font:900 18px/1.3 var(--serif);min-height:50px;border-radius:99px;padding:6px 10px;margin:0;width:100%}
+body.dawn-home #app .focus-task .focus-task-actions button:not(:disabled),.dawn-party button{background:var(--teal);color:#fff7e8;border:0;box-shadow:inset 0 0 0 2px #e3bb6b,0 3px 6px #4a2a1840;cursor:pointer}
+body.dawn-home #app .focus-task .focus-task-actions button:not(:disabled):hover,.dawn-party button:hover{background:var(--teal2)}
+body.dawn-home #app .focus-task .focus-task-actions button:disabled{background:var(--green);color:#fff;border:0;box-shadow:none;opacity:1}
+
+/* 第一項放大 */
+body.dawn-home #app .dawn-main .dawn-card:first-child{grid-row:span 2;box-shadow:inset 0 0 0 4px #e0a842,0 0 24px #f3c25b99;padding:20px 20px 22px}
+.dawn-main .dawn-card:first-child .dawn-pic{flex:1 0 min(190px,14vw);max-height:260px}
+body.dawn-home #app .dawn-main .dawn-card:first-child h2{font-size:40px}
+body.dawn-home #app .dawn-main .dawn-card:first-child .focus-quiet{font-size:18px}
+body.dawn-home #app .dawn-main .dawn-card:first-child .focus-task-actions button{font-size:24px;min-height:64px}
+body.dawn-home #app .dawn-main .dawn-card:last-child:nth-child(even){grid-column:span 2}
+/* 星期日只有三項：後兩張和第一張一樣高 */
+@media(min-width:1100px){body.dawn-home #app .dawn-main .dawn-card:nth-child(2):nth-last-child(2),body.dawn-home #app .dawn-main .dawn-card:nth-child(3):last-child{grid-row:span 2}}
+
+body.dawn-home #app .dawn-extra .focus-task-grid{gap:10px 14px}
+body.dawn-home #app .dawn-extra .uf-title{grid-column:1/-1;text-align:center;margin:0}
+body.dawn-home #app .dawn-extra h2.uf-title{font-size:27px;line-height:1.3;margin-bottom:-8px}
+body.dawn-home #app .dawn-extra .dawn-card{display:grid;grid-template-columns:60px minmax(0,1fr);gap:0 10px;text-align:left;padding:8px 12px 12px;align-items:center}
+body.dawn-home #app .dawn-extra .dawn-pic{order:0;grid-row:span 2;width:60px;height:60px;margin:0}
+body.dawn-home #app .dawn-extra .dawn-card .focus-task-title{align-items:flex-start;align-self:end}
+body.dawn-home #app .dawn-extra .dawn-card h2{font-size:21px}
+body.dawn-home #app .dawn-extra .dawn-card .focus-quiet{text-align:left;align-self:start;margin:0}
+body.dawn-home #app .dawn-extra .dawn-card .focus-task-actions{grid-column:1/-1}
+
+.dawn-girl{height:70%;aspect-ratio:663/1150;left:.5%;bottom:1.5%;background-image:url(assets/dawn/hero_idle.webp)!important;background-position:left bottom!important;filter:drop-shadow(0 6px 5px #3a2a1066)}
+.dawn-dragon{height:22%;aspect-ratio:640/537;left:21%;bottom:14.5%;background-image:url(assets/dawn/dragon_idle.webp)!important;background-position:left bottom!important;filter:drop-shadow(0 5px 4px #3a2a1066)}
+
+.dawn-party{border:0;padding:0;background:none;max-width:none;max-height:none;margin:auto;overflow:visible;color:var(--dink)}
+.dawn-party::backdrop{background:#133630b8}
+.dawn-party-box{width:min(92vw,560px);background:var(--card);border-radius:28px;box-shadow:inset 0 0 0 4px #e0a842,0 0 60px #f3c25b;padding:0 24px 26px;text-align:center}
+.dawn-party-pic{height:min(46vh,430px);transform:translateY(-10px);margin-top:-40px;background:url(assets/dawn/hero_celebrate.webp) center bottom/contain no-repeat;animation:dawn-up .45s cubic-bezier(.2,1.4,.5,1)}
+@keyframes dawn-up{from{transform:translateY(50px) scale(.9);opacity:0}}
+.dawn-party-title{font:900 32px/1.25 var(--serif);margin:0}
+.dawn-party-win{display:flex;justify-content:center;gap:22px;margin:8px 0 14px}
+.dawn-party button{width:auto;min-width:200px;min-height:58px;font-size:22px}
+
+@media(max-width:1240px){
+ body.dawn-home>header{flex-wrap:wrap}
+ body.dawn-home>header>b{flex:1}
+ body.dawn-home>header nav{order:5;flex:1 1 100%;justify-content:space-evenly}
+}
+@media(max-width:1099px){
+ body.dawn-home #app{min-height:0;padding:63vw max(24px,50% - 380px) 12vw}
+ .dawn-art{width:100%;height:auto;aspect-ratio:1024/1000}
+ .dawn-art .dawn-back{background-image:url(assets/dawn/bg_m_top.webp)}
+ .dawn-foot{display:block;position:absolute;z-index:-1;left:0;bottom:0;width:100%;aspect-ratio:1024/196;background-image:url(assets/dawn/bg_m_bottom.webp)}
+ .dawn-girl{height:55%;left:12%;bottom:38.5%}.dawn-dragon{height:21%;left:42%;bottom:39.5%}
+ body.dawn-home #app .dawn-main .focus-task-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body.dawn-home #app .dawn-main .dawn-card:first-child{grid-row:auto;grid-column:1/-1;display:grid;grid-template-columns:210px minmax(0,1fr);column-gap:26px;padding:20px 26px;align-items:center}
+ .dawn-main .dawn-card:first-child .dawn-pic{grid-row:1/5;width:210px;height:190px}
+ body.dawn-home #app .dawn-main .dawn-card:first-child>*,body.dawn-home #app .dawn-main .dawn-card:first-child .focus-task-info>*{grid-column:2}
+ body.dawn-home #app .dawn-main .dawn-card:first-child>.dawn-pic{grid-column:1}
+}
+@media(max-width:640px){
+ body.dawn-home>header{padding:8px 12px 4px;gap:2px 8px}
+ body.dawn-home>header>b{font-size:21px;flex:1 1 auto}
+ body.dawn-home .dawn-purse{gap:8px}.dawn-money-pic{width:28px;height:28px}.dawn-money b{font-size:18px}.dawn-money-twd b{font-size:14px}.dawn-purse small{display:none}
+ body.dawn-home #saved{order:4;flex:1 1 100%;max-width:none;text-align:center;font-size:12px;margin:0}
+ body.dawn-home>header nav{gap:0}body.dawn-home>header nav button{font-size:16px;padding:8px 9px}
+ body.dawn-home #app{padding:62vw 12px 14vw}
+ body.dawn-home #app .focus-task-grid,body.dawn-home #app .dawn-main .focus-task-grid{gap:10px}
+ body.dawn-home #app .dawn-card h2{font-size:21px}
+ body.dawn-home #app .dawn-main .dawn-card:first-child{grid-template-columns:100px minmax(0,1fr);padding:16px;column-gap:12px}
+ .dawn-main .dawn-card:first-child .dawn-pic{width:100px;height:100px;grid-row:1/4}
+ .dawn-pic{flex:none;height:88px}
+ body.dawn-home #app .dawn-main .dawn-card:first-child h2{font-size:32px}
+ body.dawn-home #app .dawn-main .dawn-card:first-child .focus-quiet{font-size:16px}
+ body.dawn-home #app .dawn-main .dawn-card:first-child>.focus-task-actions{grid-column:1/-1}
+ body.dawn-home #app .focus-task .focus-task-actions button{font-size:17px;padding:6px 6px}
+ body.dawn-home #app .dawn-extra .focus-task-grid{grid-template-columns:minmax(0,1fr)}
+ body.dawn-home #app .dawn-extra .dawn-card{grid-template-columns:56px minmax(0,1fr) auto}
+ body.dawn-home #app .dawn-extra .dawn-pic{width:56px;height:56px}
+ body.dawn-home #app .dawn-extra .dawn-card .focus-task-actions{grid-column:3;grid-row:1/3;width:auto;margin:0;padding:0}
+ body.dawn-home #app .dawn-extra .dawn-card button{min-width:112px;padding-inline:14px}
+ .dawn-party-box{padding:0 16px 20px}.dawn-party-title{font-size:27px}
+}
+@media(prefers-reduced-motion:reduce){.dawn-party-pic{animation:none}}
