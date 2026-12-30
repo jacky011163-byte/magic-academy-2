@@ -491,6 +491,28 @@ const poolBaseChineseLanguage=cn60Language;
 
 // relax 0：完全不衝突；1：允許與今天較早回合同考點／同換句組（不同題）；
 // 2：再允許同一回內同考點（不同題）；3：再允許今天較早回合出過的同一題。題目池題目只用 0。
+// 文法同一題答對後先休息（12/30 修正：以前第一次就答對的題不會離開，答對十幾次還是每天出）：
+// 沒看提示第一次就答對，隔 3 天再考；再答對隔 14 天再考；再答對就不再出。答錯就重新算，隔天可以再出。
+const POOL_GRAMMAR_REST = [3, 14];
+function poolGrammarResting(evidence, day) {
+  const rows=new Map(), out=new Set();
+  for(const e of evidence) {
+    if(e.kind!=='grammar'||!poolDate(e.day)||e.day>=day||(e.attempt??1)!==1) continue;
+    const id=e.poolItemId||e.id;
+    if(!rows.has(id)) rows.set(id,new Map());
+    const days=rows.get(id);
+    days.set(e.day,(days.get(e.day)??true)&&e.correct===true&&!['hint','word_hint'].includes(e.help));
+  }
+  for(const [id,days] of rows) {
+    let step=0, due='';
+    for(const [d,ok] of [...days].sort((a,b)=>a[0].localeCompare(b[0]))) {
+      if(!ok) {step=0;due='';}
+      else if(d>=due) {due=step<POOL_GRAMMAR_REST.length?poolOffset(d,POOL_GRAMMAR_REST[step]):'9999-12-31';step++;}
+    }
+    if(due>day) out.add(id);
+  }
+  return out;
+}
 function poolFallbackOk(selector,ref,relax=0) {
   if(selector.selected.some(r=>r.id===ref.id)) return false;
   if(relax<2&&selector.selected.some(r=>selector.conflicts(ref,r,true))) return false;
@@ -548,8 +570,29 @@ function poolGeptReview(geptItems, events, day, rule=POOL_GEPT_REVIEW, keyed=typ
   return out;
 }
 // 今天該複習的字：答錯的先，其次是拖最久的。今天剛學或今天已經練過的字不算。
+// 很熟的字考前不再排（家長 12/30「很熟的單字應該不用再考一次了」；入學考後再恢復）：
+// 隔 14 天以上再考也答對、之後沒再錯，就不再排進每天 30 題；之後在短文或別的地方答錯，會自己回來。
+// 英檢中級字看複習階段（第 4 階段＝14 天那次已答對）；舊單元字看有沒有不同 3 天都答對、其中一次隔 14 天以上。每天仍湊滿 30 題。
+const POOL_FAMILIAR_STEP = 4, POOL_FAMILIAR_DAYS = 14;
+function poolFamiliarWords(events, day) {
+  const words=new Map(), out=new Set();
+  for(const e of events) {
+    const key=wordKey(e.word||'');
+    if(!key||!poolDate(e.day)||e.day>=day) continue;
+    if(!words.has(key)) words.set(key,new Map());
+    const days=words.get(key);
+    days.set(e.day,(days.get(e.day)??true)&&e.correct===true&&(e.help??'none')==='none'&&e.teaching!==true);
+  }
+  for(const [key,days] of words) {
+    const list=[...days].sort((a,b)=>a[0].localeCompare(b[0]));
+    let passed=false, right=0;
+    list.forEach(([d,ok],i)=>{if(!ok) {passed=false;right=0;return;} right++;if(i&&list[i-1][0]<=poolOffset(d,-POOL_FAMILIAR_DAYS)) passed=true;});
+    if(passed&&right>=3) out.add(key);
+  }
+  return out;
+}
 function poolGeptDue(geptItems, events, day) {
-  return poolGeptReview(geptItems,events,day).filter(r=>r.first<day&&r.last<day&&r.due<=day)
+  return poolGeptReview(geptItems,events,day).filter(r=>r.first<day&&r.last<day&&r.due<=day&&!(r.step>=POOL_FAMILIAR_STEP&&!r.missed))
     .sort((a,b)=>Number(b.missed)-Number(a.missed)||a.due.localeCompare(b.due)||a.last.localeCompare(b.last)||a.item.itemId.localeCompare(b.item.itemId));
 }
 function poolWordGate(geptItems, events, day, rule=POOL_WORD_GATE) {
@@ -607,6 +650,7 @@ function poolMakeSnapshot(key,day) {
   const pool=S.practicePool, selector=poolSelector(pool,day,key);
   const {evidence}=selector.history;
   const gaps={}, passages={};
+  let grammarFocus=null;
   let rereads=null;
   // 錯題回測日：補位題只用孩子做過的題目或同考點（換句），不出沒做過的新考點。
   const retest=poolRetestDay(day);
@@ -623,15 +667,18 @@ function poolMakeSnapshot(key,day) {
     if(!active.length) gaps[kind]=5;
     if(choice?.reread) (rereads||={})[kind]={id:choice.id,title:choice.title,lastRead:choice.lastRead};
   }
+  const resting=poolGrammarResting(evidence,day);
+  const grammarRests=ref=>resting.has(ref.poolItemId)||resting.has(ref.id);
   function pick(category, count, baseline, expanded, maker, kind, only) {
     const kinds=Array.isArray(category)?category:[category];
     category=kinds[0];
-    const available=poolItems(pool).filter(q=>kinds.includes(poolEntryKind(q))&&!(kind==='grammar'&&enPausedGrammar(q))&&(!only||only(q))&&selector.eligible(q));
+    const available=poolItems(pool).filter(q=>kinds.includes(poolEntryKind(q))&&!(kind==='grammar'&&enPausedGrammar(q))&&(!only||only(q))&&!(kind==='grammar'&&(resting.has(q.itemId)||resting.has(q.bankRef)))&&selector.eligible(q));
     const ordered=list=>kind==='language'?poolWeaveChinese(selector.order(list)):selector.order(list);
     const list=[];
     if(retest) {baseline=baseline.filter(q=>seen(q,kind));expanded=expanded.filter(q=>seen(q,kind));}
     function add(q, relax=0) {
       const ref=poolQuestionRef(q,kind);
+      if(kind==='grammar'&&relax<3&&grammarRests(ref)) return false;
       if(!poolFallbackOk(selector,ref,relax)) return false;
       selector.add(ref);
       list.push(q);
@@ -693,15 +740,42 @@ function poolMakeSnapshot(key,day) {
     const paper=paperPick(POOL_PAPER_MISTAKES_PER_ROUND,turn.next);
     paper.push(...paperPick(POOL_PAPER_MISTAKES_PER_ROUND-paper.length,turn.due));
     gaps.grammarReview=gap;
-    return [...paper,...pick(reviewKinds,reviewSlots-paper.length,reviewBase,reviewRaw,reviewMaker,'grammar',q=>due(q)&&!poolPaperMistake(q))];
+    const seenBefore=q=>seenIds.has(q.itemId);
+    const rest=q=>due(q)&&!poolPaperMistake(q)&&!(gfNewQuestion(q)&&!seenBefore(q));
+    const focus=focusMix(due), count=reviewSlots-paper.length-focus.length;
+    return [...focus,...paper,...pick(reviewKinds,count,reviewBase,reviewRaw,reviewMaker,'grammar',rest)];
+  }
+  // 考前文法排程（家長 12/30「文法開始」，見 grammar-focus.js）：到期複習的位置裡，10 題給正在加強的兩類，各 5 題。
+  // 有新單元時（複習位置只剩 5 題）不加強，照原本的分配。
+  function focusMix(due) {
+    if(!unitPaused||reviewSlots<15||day<GF_START) return [];
+    const gap=gaps.grammarReview||0, latest=new Map();
+    for(const e of evidence) if(e.kind==='grammar'&&e.id) latest.set(e.id,e.day);
+    const base=[...reviewBase,...reviewRaw].filter(q=>{const ref=poolQuestionRef(q,'grammar');return !poolPlacement(ref)&&!grammarRests(ref);})
+      .sort((a,b)=>(latest.get(a[4])||'').localeCompare(latest.get(b[4])||''));
+    const byCategory=Map.groupBy(base,gfCategoryOf);
+    const {list,used}=gfPick(gfPlan(selector.history,day),day,(c,count)=>{
+      const got=pick(reviewKinds,count,[],[],reviewMaker,'grammar',q=>due(q)&&!poolPaperMistake(q)&&gfCategoryOf(q)===c);
+      for(const q of byCategory.get(c)||[]) {
+        if(got.length>=count) break;
+        const ref=poolQuestionRef(q,'grammar');
+        if(!poolFallbackOk(selector,ref,1)) continue;
+        selector.add(ref);got.push(structuredClone(q));
+      }
+      return got;
+    });
+    gaps.grammarReview=gap;grammarFocus=used;
+    return list;
   }
   const pausedWords=enPausedWords();
   const wordItems=new Map(selector.order((pool?.english.words||[]).filter(q=>!poolGeptWord(q)&&selector.eligible(q)))
     .map(item=>[wordKey(item.word),item]).slice(0,15));
   const status=vocabularyStatus, reportStatus=reviewWordStatus, examplesFor=wordClozeExamples, wordEvidenceFor=vocabularyEvidence;
   const dateFor=localEventDate;
+  let familiar=new Set();
   const boost=(original,word,mode,events)=>{
     const record=original(word,mode,events), item=wordItems.get(wordKey(word));
+    if(familiar.has(wordKey(word))) return {...record,priority:100};
     return item&&record.priority<100&&(item.mode==='any'||item.mode===mode)?{...record,priority:Math.min(-6,record.priority)}:record;
   };
   let wordBase;
@@ -717,6 +791,7 @@ function poolMakeSnapshot(key,day) {
     for(const it of geptItems) if(it.example&&!examples.has(wordKey(it.word))) examples.set(wordKey(it.word),{gloss:it.gloss,stem:it.example,
       sentence:it.example.replace('_____',it.example.startsWith('_____')?it.word[0].toUpperCase()+it.word.slice(1):it.word),source:'英檢中級字例句'});
     const seenWords=new Set(wordEvidence.map(e=>wordKey(e.word||'')));
+    familiar=poolFamiliarWords(wordEvidence,day);
     const geptBank=geptItems.map(it=>[it.word,it.gloss]);
     const geptSeen=new Set(geptBank.map(w=>wordKey(w[0])).filter(k=>seenWords.has(k)));
     wordClozeExamples=()=>examples;
@@ -730,7 +805,7 @@ function poolMakeSnapshot(key,day) {
     for(const scope of ['new','existing']) {
       const bank=(scope==='new'?libraryWords('new'):libraryWords().filter(w=>!geptSeen.has(wordKey(w[0])))).filter(w=>!pausedWords.has(wordKey(w[0]))), modes=scope==='new'?newWordModes:reviewWordModes;
       const chosen=selectVocabulary(bank,Math.min(bank.length,scope==='new'?30:80),scope);
-      const assessment=scope==='new'?vocabularyStatus:reviewWordStatus;
+      const assessment=scope==='new'&&EN_TYPING_ON?vocabularyStatus:reviewWordStatus;
       wordExtra[scope]=chosen.flatMap(({w,mode})=>
         [...new Set([mode,...modes])].filter(m=>assessment(w[0],m,wordEvidence).priority<100)
           .map(m=>vocabularyQuestion({w,mode:m},bank)).filter(Boolean).map(q=>{q[6]=scope;return q;}));
@@ -844,7 +919,7 @@ function poolMakeSnapshot(key,day) {
   const earlierKeys=new Set(evidence.filter(row=>row.day===day&&row.round&&row.round!==key).map(row=>row.round));
   for(const previous of Object.keys(poolRounds())) if(poolDay(previous)===day&&previous!==key) earlierKeys.add(previous);
   return {key,day,retestDay:retest,roundOfDay:earlierKeys.size+1,created:new Date().toISOString(),poolId:pool?.poolId||null,poolRevision:pool?.revision||null,
-    grammar,words,chinese,chineseItems,passages,laps:{},wordGate,uncovered:Object.fromEntries(Object.entries(gaps).filter(([,count])=>count>0)),
+    grammar,words,chinese,chineseItems,passages,laps:{},wordGate,grammarFocus,uncovered:Object.fromEntries(Object.entries(gaps).filter(([,count])=>count>0)),
     missingReading:POOL_KINDS.filter(kind=>!passages[kind]),rereadReading:rereads||{}};
 }
 
@@ -1245,7 +1320,7 @@ function poolSameConceptSwap(grammar, ctx) {
       let slot = -1;
       for (let i = grammar.length - 1; i >= 10; i--) {
         const g = grammar[i], ref = poolQuestionRef(g, 'grammar');
-        if (g[8]?.sameConceptRetest || poolPaperMistake(ref) || recentWrongFamilies.has(ref.family) || concepts.includes(poolConceptKey(g))) continue;
+        if (g[8]?.sameConceptRetest || g[8]?.focus?.day===day || poolPaperMistake(ref) || recentWrongFamilies.has(ref.family) || concepts.includes(poolConceptKey(g))) continue;
         slot = i; break;
       }
       if (slot < 0) break;

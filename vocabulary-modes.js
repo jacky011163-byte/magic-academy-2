@@ -1,7 +1,10 @@
 'use strict';
 
 const reviewWordModes = ['cloze', 'en', 'zh'];
-const newWordModes = ['cloze', 'en', 'zh', 'spell'];
+// 英文只用點選（家長 12/30「照這樣改」：考試全部是選擇題）：到入學考前不出拼字題、不出句型翻譯。
+// 考後要恢復，把 EN_TYPING_ON 改成 true（單字拼字、單元 35 起的新單字拼字、句型翻譯一起回來）。舊的拼字紀錄都留著。
+const EN_TYPING_ON = false;
+const newWordModes = EN_TYPING_ON ? ['cloze', 'en', 'zh', 'spell'] : ['cloze', 'en', 'zh'];
 
 // Original sentences for the current course and the first unlocked 7000-word lists.
 const practiceWordSentences = [
@@ -119,7 +122,8 @@ function reviewWordStatus(word, mode, evidence) {
 selectVocabulary = function (pool, n = 20, scope = 'existing') {
   if (n < 1) return [];
   const modes = scope === 'new' ? newWordModes : reviewWordModes;
-  const statusFor = scope === 'new' ? vocabularyStatus : reviewWordStatus;
+  // 停拼字時，新單字以前拼錯的紀錄也要帶到點選題型（reviewWordStatus）。
+  const statusFor = scope === 'new' && EN_TYPING_ON ? vocabularyStatus : reviewWordStatus;
   const evidence = vocabularyEvidence(), examples = wordClozeExamples();
   const words = [...new Map(pool.map(w => [wordKey(w[0]), w])).values()];
   const candidates = words.flatMap(w => modes.filter(mode => mode !== 'cloze' || examples.has(wordKey(w[0])))
