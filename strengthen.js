@@ -482,7 +482,7 @@ const stBeforeChineseHub = focusedChineseHub;
 focusedChineseHub = function (...args) { return stBeforeChineseHub(...args) + stPanel('chinese'); };
 
 // ---- 試做模式專用（?trial=）：直接打開這次新增的文章，方便家長和 GPT 測。正式網站沒有這一塊。
-const ST_TRIAL_ARTICLES = ['教學合一', '未有天才之前', '象鼻吸水又吸砂'];
+const ST_TRIAL_ARTICLES = ['梅子成熟傾盆雨', '地牛翻身知多少？—地震的原因', '海水隱形的推手—海流（節錄）'];
 function stTrialArticle(title) {
   const long = CNMIX_APPX_QS.find(qs => qs[0]?.passageTitle === title);
   if (long) return long;
