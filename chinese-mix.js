@@ -3,7 +3,7 @@
 // 一三五（組成A）：形音義20（新題10＋到期複習10）、成語10、語文常識5（修辭／標點／六書／題辭輪流）、白話1篇3題、
 //                 文言1篇3題（家長 12/14 加：先複習 3 天前以上做過的篇，沒有才開新篇）；
 //                 星期三另加「長篇閱讀賞析」：課本名篇1篇，6題抽3題。
-// 二四六（組成B）：形音義10（到期複習優先）、成語10、白話1篇4題、文言1篇3題＋虛字2題。
+// 二四六（組成B）：形音義20（到期複習優先）、成語10、白話1篇4題、文言1篇3題＋虛字2題。
 // 週日不排練習；若仍練習，照組成A（沒有長篇賞析）。
 // 複習回測改成答錯後第3天、第14天（原本第3、7天）。
 // 定位測驗（另一份 PR）做完後，「還要練」「先教」的類別排在前面；沒做定位測驗時照原本排序。
@@ -139,7 +139,7 @@ function cnMixSoundBank() {
 }
 function cnMixSound(list, isB, history, weak, day) {
   const byFamily = Map.groupBy(history, row => cn40Family(row.question));
-  const size = isB ? 10 : 20;
+  const size = 20; // 家長 12/30：形音義一次 20 題（二四六也是）。
   const info = new Map(list.map(q => {
     const rows = byFamily.get(cn40Family(q)) || [], miss = rows.findLast(row => row.correct === false);
     return [q, {rows, due: rows.length ? cnMixSoundDue(rows, day) : 0, lastWrong: rows.at(-1)?.correct === false,
