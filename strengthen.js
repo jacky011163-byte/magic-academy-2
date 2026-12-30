@@ -309,20 +309,15 @@ function stEnGrammarQuestions(events = stEnFirsts()) {
   return stEnMix(wrong, other);
 }
 
-// 單字：照當時答錯的考法再考一次；聽力錯的改考英翻中；最新單元的新字一律拼字。
+// 單字（家長 12/30）：只考英翻中和中翻英，都用點選。聽力、英翻中錯的考英翻中；中翻英、拼字、填空錯的考中翻英。
+// 過去分詞錯題不放這裡，每天的過去分詞練習會再出。
 function stEnWordQuestions(events = stEnFirsts()) {
   const today = date(), words = new Map(focusWordPool().map(w => [wordKey(w[0]), w])), newest = new Set(libraryWords('new').map(w => wordKey(w[0]))), paused = enPausedWords();
   try { for (const it of S.practicePool?.english?.words || []) if (it.word && it.gloss && !words.has(wordKey(it.word))) words.set(wordKey(it.word), [it.word, it.gloss]); }
   catch (error) { console.warn('強化挑戰：讀單字題目池失敗', error); }
   const examples = wordClozeExamples(), distract = libraryWords('existing');
-  const modeOf = e => {
-    if (e.mode === PP_MODE) return PP_MODE;
-    const key = wordKey(e.q[4]);
-    if (newest.has(key)) return 'spell';
-    const m = e.mode === 'listen' ? 'en' : e.mode;
-    return m === 'cloze' && !examples.has(key) ? 'zh' : ['en', 'zh', 'cloze', 'spell'].includes(m) ? m : 'en';
-  };
-  const mine = events.filter(e => e.kind === 'w' && e.q[4] && !paused.has(wordKey(e.q[4]))), doneToday = new Set(mine.filter(e => e.day === today).map(e => wordKey(e.q[4])));
+  const modeOf = e => ['zh', 'spell', 'cloze'].includes(e.mode) ? 'zh' : 'en';
+  const mine = events.filter(e => e.kind === 'w' && e.mode !== PP_MODE && e.q[4] && !paused.has(wordKey(e.q[4]))), doneToday = new Set(mine.filter(e => e.day === today).map(e => wordKey(e.q[4])));
   const {pending} = stEnPending(mine, e => wordKey(e.q[4]) + '|' + modeOf(e));
   const wrong = [], other = [], used = new Set();
   // 之後用別種考法答對過的排後面，還完全沒答對回來的先出。
@@ -331,8 +326,7 @@ function stEnWordQuestions(events = stEnFirsts()) {
   for (const e of [...stEnZigzag(open.filter(x => !later(x))), ...stEnZigzag(open.filter(later))]) {
     const key = wordKey(e.q[4]), mode = modeOf(e);
     if (used.has(key)) continue;
-    const row = mode === PP_MODE ? ppRowOf(e.q[4]) : null, w = words.get(key);
-    const x = row ? ppQuestion(row) : w && vocabularyQuestion({w, mode}, distract);
+    const w = words.get(key), x = w && vocabularyQuestion({w, mode}, distract);
     if (!x) continue;
     x[6] = newest.has(key) ? 'new' : 'existing';
     x[8] = {...x[8], retest: e.day};
@@ -342,7 +336,8 @@ function stEnWordQuestions(events = stEnFirsts()) {
   // 其餘是到期該複習的字，不出新單元的字。
   const rest = distract.filter(w => { const k = wordKey(w[0]); return !used.has(k) && !doneToday.has(k) && !newest.has(k) && !paused.has(k); });
   for (const c of selectVocabulary(rest, ST_SIZE - Math.min(ST_EN_WRONG, wrong.length), 'existing')) {
-    const x = vocabularyQuestion(c, distract);
+    const mode = c.mode === 'en' || c.mode === 'zh' ? c.mode : other.length % 2 ? 'en' : 'zh';
+    const x = vocabularyQuestion({w: c.w, mode}, distract);
     if (x) { x[6] = 'existing'; other.push(x); }
   }
   return stEnMix(wrong, other);
@@ -350,6 +345,14 @@ function stEnWordQuestions(events = stEnFirsts()) {
 
 function stEnStart(kind = 'g') {
   const key = stEnKey(kind);
+  // 換規則前排好、還沒作答的單字回合若有拼字等舊考法，丟掉重排；已開始的照舊做完。
+  if (kind === 'w') {
+    const old = stEnOpen(kind);
+    if (old && !old.rows.length && old.questionSet?.some(q => q[5] !== 'en' && q[5] !== 'zh')) {
+      if (S.active === old) S.active = null;
+      delete progressStore()[key];
+    }
+  }
   switchStudy(key, () => {
     const qs = kind === 'w' ? stEnWordQuestions() : stEnGrammarQuestions();
     if (qs.length < 5) { note('今天需要加強的' + ST_EN_LABELS[kind] + '都練過了，明天再來挑戰！'); return; }
@@ -381,7 +384,7 @@ quest = function () {
   stBeforeQuest();
   const a = S.active;
   if (a?.strengthen?.subject !== 'english' || a.pos !== 0 || a.rows.length) return;
-  $('#app').insertAdjacentHTML('afterbegin', '<aside class="feedback st-tip">💪 強化挑戰：' + (stEnKind(a) === 'w' ? '以前錯過的單字再練一次。💡 先想這個字在句子裡的意思，再選或再拼。'
+  $('#app').insertAdjacentHTML('afterbegin', '<aside class="feedback st-tip">💪 強化挑戰：' + (stEnKind(a) === 'w' ? '以前錯過的單字再練一次。💡 先想這個字在句子裡的意思，再選。'
     : '以前錯過的文法再練一次。💡 先圈出句子裡的關鍵字（時間、主詞、連接詞），再套公式。') + '</aside>');
 };
 const stBeforeResult = result;
