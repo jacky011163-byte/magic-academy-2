@@ -74,7 +74,9 @@ function wordUsePick(day, review, due, key) {
   const score = p => { const d = p.words.map(w => rank.get(w)).filter(Boolean); return {p, n: d.length, missed: d.filter(x => x.missed).length, at: d.reduce((s, x) => s + x.i, 0) / (d.length || 1)}; };
   return WORD_USE_PASSAGES.filter(p => !used.has(p.id) && p.words.every(w => known.has(w))).map(score)
     .filter(x => x.n >= WORD_USE.minDue).sort((a, b) => b.missed - a.missed || b.n - a.n || a.at - b.at)
-    .slice(0, WORD_USE.passages).flatMap(({p}) => p.qs.map(x => wordUseQuestion(p, x)));
+    // 第二批有幾個字也在第一批出現過：同一天的兩篇不放同一個字。
+    .reduce((list, x) => list.length < WORD_USE.passages && !list.some(y => y.p.words.some(w => x.p.words.includes(w))) ? list.concat(x) : list, [])
+    .flatMap(({p}) => p.qs.map(x => wordUseQuestion(p, x)));
 }
 
 // ---------- 3. 畫面 ----------
@@ -123,7 +125,13 @@ const WORD_USE_GLOSS = {
   works: '工作；動手處理', covers: '蓋住', say: '說', said: '說（過去式）', found: '找到（find 的過去式）', fix: '修理', fixed: '修好（過去式）', fly: '飛', save: '救；存（錢）', kid: '小孩', will: '會；將要', hide: '躲；藏',
   still: '仍然；不動的', well: '好；很好地', just: '只是；剛剛', open: '打開；開著的', live: '住；生活', nobody: '沒有人', right: '對的；右邊', safe: '安全的', kind: '親切的；種類',
   only: '只；唯一的', look: '看；看起來', back: '回來；後面', drive: '開車', break: '弄壞；打破', watch: '看；手錶', cry: '哭；大叫', help: '幫忙', want: '想要', keep: '保留；繼續',
-  hold: '抓住；握住', stand: '站', find: '找到', spring: '春天', feel: '覺得', hit: '打；撞', catch: '抓到；捕', begin: '開始', give: '給', fall: '掉下；秋天', like: '喜歡；像',
+  // 第二批短文用到的字（12/30）
+  sick: '生病的', drone: '無人機', woke: '醒來（wake 的過去式）', app: '應用程式（手機軟體）', jellyfish: '水母', rainy: '下雨的', dumplings: '水餃（複數）', dumpling: '水餃',
+  hugo: 'Hugo（人名）', tsai: '蔡（姓）', peng: '彭（姓）', ma: '馬（姓）', kao: '高（姓）', lu: '呂（姓）', elsa: 'Elsa（人名）', ray: 'Ray（人名）；光線', joy: 'Joy（人名）；喜悅', york: 'New York 紐約',
+  roses: '玫瑰（複數）', coach: '教練', drill: '演練；鑽孔機', laps: '圈（跑一圈＝a lap）', lap: '一圈；膝蓋', beam: '平衡木；橫樑', grew: '長大；種（grow 的過去式）', grow: '長大；種植', lay: '產（蛋）；放', cut: '剪；切',
+  signed: '簽名（過去式）', sign: '簽名；招牌', rings: '（鈴）響', ring: '（鈴）響；戒指', turn: '轉；變成', called: '打電話（過去式）；叫做', quiet: '安靜的', show: '節目；顯示', typed: '打字（過去式）', cover: '蓋住；遮住',
+  feeding: '餵', lines: '排隊的隊伍；線', sleeps: '睡覺', sounds: '聲音；聽起來', sound: '聲音；聽起來', records: '紀錄', dead: '（電池）沒電的；死的', legs: '腿；桌腳', spots: '斑點', hard: '用力地；硬的；難的', shared: '分享（過去式）', cards: '紙牌；卡片',
+  hold: '抓住；握住', stand: '站', find: '找到', spring: '春天', feel: '覺得', hit: '打；撞', catch: '抓到；捕', begin: '開始', give: '給', fall: '掉下；秋天', like: '喜歡；像', fine: '沒事的；很好的', told: '告訴；說（tell 的過去式）',
 };
 const wordUseBaseGlossTable = tapGlossTable;
 tapGlossTable = function () {
@@ -133,12 +141,15 @@ tapGlossTable = function () {
 };
 
 // ---------- 試做模式專用：英文頁多一顆按鈕，直接看全部短文 ----------
+// 試做只放最新一批（第二批 wu09 起），第一批已經上線。
+const WORD_USE_TRIAL_FROM = 9;
+const wordUseTrialList = () => WORD_USE_PASSAGES.filter(p => Number(p.id.slice(2)) >= WORD_USE_TRIAL_FROM);
 function wordUseTrialStart() {
   if (!window.TZ_TRIAL) return;
   const key = 'wordusetrial:' + date();
   switchStudy(key, () => {
     S.active = {id: crypto.randomUUID(), date: date(), started: new Date().toISOString(), zone: 1, pos: 0, rows: [], hint: false,
-      revealed: false, waiting: false, questionSet: WORD_USE_PASSAGES.flatMap(p => p.qs.map(x => wordUseQuestion(p, x))), activityKey: key, trialUse: true, lessonTitle: '試做：單字短文'};
+      revealed: false, waiting: false, questionSet: wordUseTrialList().flatMap(p => p.qs.map(x => wordUseQuestion(p, x))), activityKey: key, trialUse: true, lessonTitle: '試做：單字短文'};
     page('quest');
   });
 }
@@ -147,6 +158,6 @@ focusedEnglishHub = function (...args) {
   const html = wordUseBaseHub.apply(this, args);
   if (!window.TZ_TRIAL) return html;
   return '<section class="panel focus-daily" aria-label="試做：單字短文"><div class="focus-task-grid"><article class="focus-task"><div class="focus-task-info">' +
-    '<div class="focus-task-title"><h2>🧪 試做：單字短文</h2></div><p class="focus-quiet">' + WORD_USE_PASSAGES.length + ' 篇短文，每篇 3 題。每天的單字練習只會出 2 篇。</p></div>' +
+    '<div class="focus-task-title"><h2>🧪 試做：單字短文（第二批）</h2></div><p class="focus-quiet">' + wordUseTrialList().length + ' 篇新短文，每篇 3 題。每天的單字練習只會出 2 篇。</p></div>' +
     '<div class="focus-task-actions">' + focusButton('開始試做', 'wordUseTrialStart()') + '</div></article></div></section>' + html;
 };
