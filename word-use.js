@@ -131,7 +131,7 @@ const WORD_USE_GLOSS = {
   roses: '玫瑰（複數）', coach: '教練', drill: '演練；鑽孔機', laps: '圈（跑一圈＝a lap）', lap: '一圈；膝蓋', beam: '平衡木；橫樑', grew: '長大；種（grow 的過去式）', grow: '長大；種植', lay: '產（蛋）；放', cut: '剪；切',
   signed: '簽名（過去式）', sign: '簽名；招牌', rings: '（鈴）響', ring: '（鈴）響；戒指', turn: '轉；變成', called: '打電話（過去式）；叫做', quiet: '安靜的', show: '節目；顯示', typed: '打字（過去式）', cover: '蓋住；遮住',
   feeding: '餵', lines: '排隊的隊伍；線', sleeps: '睡覺', sounds: '聲音；聽起來', sound: '聲音；聽起來', records: '紀錄', dead: '（電池）沒電的；死的', legs: '腿；桌腳', spots: '斑點', hard: '用力地；硬的；難的', shared: '分享（過去式）', cards: '紙牌；卡片',
-  hold: '抓住；握住', stand: '站', find: '找到', spring: '春天', feel: '覺得', hit: '打；撞', catch: '抓到；捕', begin: '開始', give: '給', fall: '掉下；秋天', like: '喜歡；像',
+  hold: '抓住；握住', stand: '站', find: '找到', spring: '春天', feel: '覺得', hit: '打；撞', catch: '抓到；捕', begin: '開始', give: '給', fall: '掉下；秋天', like: '喜歡；像', fine: '沒事的；很好的', told: '告訴；說（tell 的過去式）',
 };
 const wordUseBaseGlossTable = tapGlossTable;
 tapGlossTable = function () {

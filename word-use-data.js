@@ -148,7 +148,7 @@ const WORD_USE_PASSAGES = [
  ]},
 {id: 'wu11', title: 'The Friday Night Radio Show', words: ['listener', 'receiver', 'honestly'],
  text: 'Every Friday night, Ms. Peng talks on the radio. Thousands of listeners turn on their radios to hear her. They can\'t see her face, but they love her warm voice. Many listeners write letters to her, and she has read more than 2,000 of them.\n\n' +
-  'Last week, she read a letter from a boy. "My grandma lives alone, and she is often sad," he wrote. "Could you say hello to her?" Ms. Peng said hello on the radio, and she sent a gift to his grandma. The next day, the receiver of the gift called the show. "Honestly, I cried," Grandma said. "It was the best gift of my life."',
+  'Last week, she read a letter from a boy. "My grandma lives alone, and she is often sad," he wrote. "Could you say hello to her?" Ms. Peng said hello on the radio, and she sent a gift to his grandma. The next day, the receiver of the gift called the show. "I told everyone I was fine. But honestly, I cried," Grandma said. "It was the best gift of my life."',
  qs: [
   {w: 'listener', q: 'Who are the "listeners" in this story?', o: ['People who hear Ms. Peng on the radio', 'People who work at the radio station', 'People who write books', 'People who sing on TV'],
    ev: ['Thousands of listeners turn on their radios to hear her.', 'They can\'t see her face, but they love her warm voice.'],
@@ -157,8 +157,8 @@ const WORD_USE_PASSAGES = [
    ev: ['she sent a gift to his grandma', 'The next day, the receiver of the gift called the show.'],
    clue: '先找禮物是送給誰的，再看是誰打電話來說她哭了。', why: 'Ms. Peng 把禮物送給男孩的奶奶，奶奶收到了，所以 receiver 是「收到東西的人、收件人」。receive（收到）＋r。', no: '寫信的是男孩，送禮物的是 Ms. Peng，都不是收到禮物的人。'},
   {w: 'honestly', q: 'Choose the best word: "____, I don\'t like this hat very much, but thank you for the gift."', o: ['Honestly', 'Suddenly', 'Immediately', 'Fully'],
-   ev: ['"Honestly, I cried," Grandma said.'],
-   clue: '說話的人要說出心裡的真話：其實不太喜歡這頂帽子。哪個字是「老實說」？', why: '要說出真心話時，句子前面放 Honestly，意思是「說真的、老實說」。奶奶說 Honestly, I cried，就是「說真的，我哭了」。', no: 'suddenly 是突然，immediately 是立刻，fully 是完全地，放在「我不太喜歡這頂帽子」前面都說不通。'},
+   ev: ['"I told everyone I was fine. But honestly, I cried," Grandma said.'],
+   clue: '先看文章：奶奶先跟大家說了什麼？後來又承認了什麼？再看題目：空格的字是在說「什麼時候」，還是在說「要講出心裡的真話」？', why: '要說出真心話時，句子前面放 Honestly，意思是「說真的、老實說」。奶奶先說 I was fine（我沒事），接著說 But honestly, I cried，就是「但老實說，我哭了」。', no: 'suddenly 是突然，immediately 是立刻，fully 是完全地，放在「我不太喜歡這頂帽子」前面都說不通。'},
  ]},
 {id: 'wu12', title: 'A Night on the Mountain', words: ['hiker', 'equipment', 'scary'],
  text: 'Last winter, two hikers walked up a high mountain. One was Mr. Ma, a man whose legs were very strong. The other was his son, Ray. In the afternoon, a thick fog came, and they couldn\'t find the path.\n\n' +
@@ -186,7 +186,7 @@ const WORD_USE_PASSAGES = [
    clue: '看前一句：一開始她在平衡木上一直怎麼了？', why: '站不穩、一直掉下來，就是保持不了「平衡」balance。', no: '她找得到體育館；跑操場、看電視和平衡木掉下來是兩回事。'},
   {w: 'instead', q: 'Choose the best word: "It was raining, so we didn\'t play outside. We played cards at home ____."', o: ['instead', 'although', 'exactly', 'honestly'],
    ev: ['She stopped watching TV after school.', 'Instead, she stood on one foot in her bedroom for ten minutes.'],
-   clue: '不出去玩，改成在家玩牌。哪個字是「改成做別的」？文章裡 Hannah 不看電視以後，改成做什麼？', why: '不做 A，改做 B，就用 instead（改成、代替），常放在句子最後或句子最前面。', no: 'although 是「雖然」，要接一整句，例如 Although it was raining, we still went out。exactly 是正好，honestly 是說真的，放在句尾都說不通。'},
+   clue: '先圈出原本要做的事和後來做的事。空格是要說「在家玩牌取代了出去玩」，還是在說玩牌的方式？文章裡 Hannah 不看電視以後，改成做什麼？', why: '不做 A，改做 B，就用 instead（改成、代替），常放在句子最後或句子最前面。', no: 'although 是「雖然」，要接一整句，例如 Although it was raining, we still went out。exactly 是「正好」，放在這裡說不通。honestly 放句尾可以說「誠實地（沒作弊）玩牌」，但這題要說的是在家玩牌取代了出去玩，所以選 instead。'},
  ]},
 {id: 'wu14', title: 'Grandma\'s Roses', words: ['season', 'particularly', 'disease'],
  text: 'Grandma\'s garden looks different in every season. In spring, there are pink flowers. In summer, the tomatoes turn red. In fall, the leaves turn gold, and in winter, the garden sleeps.\n\n' +
@@ -194,7 +194,7 @@ const WORD_USE_PASSAGES = [
  qs: [
   {w: 'season', q: 'How many "seasons" does the story talk about?', o: ['Four: spring, summer, fall, and winter', 'Two: day and night', 'Three: pink, red, and gold', 'One: spring'],
    ev: ['In spring, there are pink flowers.', 'In fall, the leaves turn gold, and in winter, the garden sleeps.'],
-   clue: '圈出文章裡的 spring、summer、fall、winter，數一數。', why: '春、夏、秋、冬都是「季節」season，文章一共說了四個。', no: '白天和晚上不是季節；粉紅、紅、金是顏色；文章也不只說春天。'},
+   clue: '第一段寫了花、番茄和葉子的變化。找出表示「一年中的什麼時候」的字，顏色不算。你找到幾個？', why: '文章寫了 spring（春）、summer（夏）、fall（秋）、winter（冬），這些都是「季節」season，一共四個。粉紅、紅、金是花和葉子的顏色，不是季節。', no: '白天和晚上不是季節；粉紅、紅、金是顏色；文章也不只說春天。'},
   {w: 'particularly', q: 'Grandma "particularly" loves her roses. What does this mean?', o: ['She loves her roses more than her other flowers.', 'She doesn\'t like roses at all.', 'She loves roses only in winter.', 'She thinks roses are a little boring.'],
    ev: ['Grandma likes all her flowers, but she particularly loves her roses.', 'She talks to them every morning!'],
    clue: '前半句說她喜歡「所有的花」，後面用 but 接玫瑰，還每天早上跟玫瑰說話。', why: '所有的花都喜歡，玫瑰又更喜歡，所以 particularly 是「特別地、尤其」。', no: '她每天跟玫瑰說話，不是不喜歡或覺得無聊；文章也沒說只有冬天才喜歡。'},
