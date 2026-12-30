@@ -97,7 +97,11 @@ teacherKeyFor=function (q,lesson) {
 };
 
 // ---------- 試做模式專用：英文頁多一顆按鈕，直接看全部 1 月新題 ----------
-const gfTrialList=()=>poolItems(S.practicePool).filter(gfNewQuestion);
+// 剛打開連結時題庫還沒載入，先載入再數題數。
+const gfTrialList=()=>{
+  if(typeof ensureBuiltinPool==='function') ensureBuiltinPool();
+  return poolItems(S.practicePool).filter(gfNewQuestion);
+};
 function gfTrialStart() {
   if(!window.TZ_TRIAL) return;
   const key='grammarjan:'+date();
