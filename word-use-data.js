@@ -281,7 +281,7 @@ const WORD_USE_PASSAGES = [
    clue: '看 accent 的下一句：她說某些字的時候，聽起來怎樣？', why: '同一種話，因為在不同地方長大，有些字唸起來不一樣，這就是「口音」accent。', no: 'accent 是說話的聲音，不是穿衣服、寫字或唱歌。'},
   {w: 'junior', q: 'Choose the best word: "After sixth grade, students in Taiwan go to ____ high school."', o: ['junior', 'wealthy', 'useless', 'strict'],
    ev: ['"Next year, I will go to junior high school, and I want to make many friends before then."'],
-   clue: 'Elsa 和你一樣讀六年級，她說明年要去讀什麼學校？', why: 'junior high school 是「國中」。junior 是「年紀較小的、初級的」，國中比高中低一級。', no: 'wealthy 是有錢的，useless 是沒用的，strict 是嚴格的，都不能放在 high school 前面當學校名稱。'},
+   clue: 'Elsa 說明年要去讀什麼學校？想想看，國小六年級畢業以後讀哪裡？', why: 'junior high school 是「國中」。junior 是「年紀較小的、初級的」，國中比高中低一級。', no: 'wealthy 是有錢的，useless 是沒用的，strict 是嚴格的，都不能放在 high school 前面當學校名稱。'},
   {w: 'goodness', q: 'Why did Joy say "Goodness!"?', o: ['She was surprised to see so much food.', 'She was angry at Elsa.', 'She was sad about the new class.', 'She wanted to go home.'],
    ev: ['It was full of rice balls, dumplings, and three kinds of fruit.', '"Did your mom make all of this?"'],
    clue: '看 Goodness 前一句：便當裡有多少東西？Joy 接著問了什麼？', why: '看到滿滿的飯糰、水餃和三種水果，嚇了一跳，就說 Goodness!（天哪！）。goodness 平常是「善良」，單獨說出來是表示驚訝。', no: 'Joy 是問「這些都是你媽媽做的嗎？」，聽起來是驚訝，不是生氣、難過或想回家。'},
