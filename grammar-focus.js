@@ -89,6 +89,13 @@ function gfPick(plan,day,take) {
   return {list:out,used};
 }
 
+// 固定搭配（be known for、be covered with）和「by＋車」考的是介系詞：被動、交通的老師卡會講偏或露出答案，這幾題只用自己的三步解說。
+const GF_NO_CARD=/^jan-(?:passive-1[234]|preposition-10)$/;
+const gfBaseTeacherKey=teacherKeyFor;
+teacherKeyFor=function (q,lesson) {
+  return GF_NO_CARD.test(q?.[8]?.skill||'')?null:gfBaseTeacherKey(q,lesson);
+};
+
 // ---------- 試做模式專用：英文頁多一顆按鈕，直接看全部 1 月新題 ----------
 const gfTrialList=()=>poolItems(S.practicePool).filter(gfNewQuestion);
 function gfTrialStart() {
