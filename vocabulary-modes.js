@@ -1,7 +1,7 @@
 'use strict';
 
 const reviewWordModes = ['cloze', 'en', 'zh'];
-// 英文只用點選（家長 12/30「照這樣改」：考試全部是選擇題）：到 2027-03-13 考試前不出拼字題、不出句型翻譯。
+// 英文只用點選（家長 12/30「照這樣改」：考試全部是選擇題）：到入學考前不出拼字題、不出句型翻譯。
 // 考後要恢復，把 EN_TYPING_ON 改成 true（單字拼字、單元 35 起的新單字拼字、句型翻譯一起回來）。舊的拼字紀錄都留著。
 const EN_TYPING_ON = false;
 const newWordModes = EN_TYPING_ON ? ['cloze', 'en', 'zh', 'spell'] : ['cloze', 'en', 'zh'];

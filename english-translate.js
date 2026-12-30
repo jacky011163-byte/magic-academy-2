@@ -8,7 +8,7 @@
 // - 試做模式（?trial=）每天都顯示，方便家長和 GPT 測試；正式網站只在一三五出現。
 // - 存在 S.sentenceTranslate（舊的 S.englishSentence 造句紀錄保留不動）。
 
-// 家長 12/30：考試（2027-03-13）前先收起來，跟著 vocabulary-modes.js 的 EN_TYPING_ON 恢復；紀錄與家長分析保留。
+// 家長 12/30：入學考前先收起來，跟著 vocabulary-modes.js 的 EN_TYPING_ON 恢復；紀錄與家長分析保留。
 const TR_DAYS = [1, 3, 5];
 // card 對應文法卡（teacherKeyFor 的 key），pat 是同句型分組。keys 是要檢查的關鍵部分。
 const TR_POINT = {
