@@ -730,7 +730,7 @@ function poolMakeSnapshot(key,day) {
     for(const scope of ['new','existing']) {
       const bank=(scope==='new'?libraryWords('new'):libraryWords().filter(w=>!geptSeen.has(wordKey(w[0])))).filter(w=>!pausedWords.has(wordKey(w[0]))), modes=scope==='new'?newWordModes:reviewWordModes;
       const chosen=selectVocabulary(bank,Math.min(bank.length,scope==='new'?30:80),scope);
-      const assessment=scope==='new'?vocabularyStatus:reviewWordStatus;
+      const assessment=scope==='new'&&EN_TYPING_ON?vocabularyStatus:reviewWordStatus;
       wordExtra[scope]=chosen.flatMap(({w,mode})=>
         [...new Set([mode,...modes])].filter(m=>assessment(w[0],m,wordEvidence).priority<100)
           .map(m=>vocabularyQuestion({w,mode:m},bank)).filter(Boolean).map(q=>{q[6]=scope;return q;}));

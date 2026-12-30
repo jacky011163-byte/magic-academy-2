@@ -32,7 +32,8 @@ function knownVocabulary() {
     if (Math.max(en, zh) < 3) return false;
     // Keep existing cross-day spelling evidence when a word moves into review.
     if (days('spell') >= 3) return true;
-    if (newWords.has(wordKey(word))) return false;
+    // 停拼字時（EN_TYPING_ON），新單字改看例句填空。
+    if (newWords.has(wordKey(word)) && (typeof EN_TYPING_ON === 'undefined' || EN_TYPING_ON)) return false;
     return days('cloze') >= 3 || (examples && !examples.has(wordKey(word)) && Math.min(en, zh) >= 3);
   }).map(([word]) => wordKey(word));
 }

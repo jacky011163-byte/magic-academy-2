@@ -168,7 +168,8 @@ if (typeof LEARNED_GRAMMAR !== 'undefined' && typeof dailyEn34WordRows !== 'unde
   // 新單字一律拼字（孩子要求，家長 12/13）：Unit 35 起的單元新字，新教材和到期複習都出拼字題。
   const en35SpellKeys = () => new Set(allUnits().filter(unit => Number(unit.unit) >= 35)
     .flatMap(unit => unit.words.map(w => wordKey(w[0]))));
-  const en35SpellOnly = word => typeof word === 'string' && en35SpellKeys().has(wordKey(word));
+  // 考試前停拼字（EN_TYPING_ON，家長 12/30）：這些字改用點選，照一般單字出題。
+  const en35SpellOnly = word => EN_TYPING_ON && typeof word === 'string' && en35SpellKeys().has(wordKey(word));
   const beforeEn35Select = selectVocabulary;
   selectVocabulary = function(pool, n = 20, scope = 'existing') {
     const used = new Set();
