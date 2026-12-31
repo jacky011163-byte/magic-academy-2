@@ -335,7 +335,7 @@ function mathQuestionScreen() {
       (!set.trial && last && !mathFirst(run, q)?.correct ? '<p><b>' + (mathAlerts().some(a => a.concept === mathConcept(q)) ? '✋ 這個觀念先停一下，請爸媽教你。' : '🔁 之後會換數字再考一次。') + '</b></p>' : '') + '</aside>' +
       '<div class="actions">' + btn(!mathTodo(set).length ? '看結果 →' : '下一題 →', 'mathNext()', 'primary') + '</div>';
   }
-  $('#app').innerHTML = '<section class="quest panel math-lab"><small>研究院 · ' + E(set.date) + ' 每日數學 · 第 ' + (kept.indexOf(q) + 1) + '/' + kept.length + ' 題</small>' +
+  $('#app').innerHTML = '<section class="quest panel math-lab"><small>' + (set.trial ? '試做 · ' + E(mathTryName(set)) : '研究院 · ' + E(set.date) + ' 每日數學') + ' · 第 ' + (kept.indexOf(q) + 1) + '/' + kept.length + ' 題</small>' +
     '<div class="progress">' + dots + '</div><h2>' + E(q.unit) + '<span class="math-level">' + E(q.level) + '</span></h2>' + body +
     '<div class="actions">' + btn('暫停，回研究院', 'mathLeave()') + '</div><p class="muted">可以用紙筆計算。答錯會先給提示再算一次，第二次後看完整算法。</p></section>';
   const first = document.getElementById('math-in-0'); if (first) first.focus();
@@ -359,10 +359,12 @@ function mathReviewList(set) {
 }
 function mathJumpBar() {
   if (!window.TZ_TRIAL || typeof mathPlan !== 'function') return '';
-  return '<section class="panel"><b>試做專用</b>　現在是 ' + mathDateNow() + '<div class="actions">' + btn('跳到隔天', 'mathJump(1)') + btn('跳到 3 天後', 'mathJump(3)') + btn('看家長提醒', "page('archive')") + '</div></section>';
+  return '<section class="panel"><b>試做專用</b>　現在是 ' + mathDateNow() + '<div class="actions">' + btn('跳到隔天', 'mathJump(1)') + btn('跳到 3 天後', 'mathJump(3)') + btn('看家長提醒', "page('archive')") + (mathShift && mathTrySet(date()) ? btn('回到這次的新題', 'mathJump(' + -mathShift + ')', 'primary') : '') + '</div></section>';
 }
 function mathHome() {
   const today = mathToday(), make = mathMakeups().filter(s => s !== today), st = mathStore();
+  // 試做指定的新題（家長 12/31「試作我看不到第三回」）：畫面只放這一組，點題型就到那一題；跳日期的按鈕收到最下面。
+  if (today && today.trial) return mathTryHome(today);
   const done = Object.values(st.runs).filter(r => r.complete || mathSet(r.id) && mathComplete(mathSet(r.id))).sort((a, b) => b.date.localeCompare(a.date));
   const card = s => {
     const r = mathRun(s.id), n = r ? s.questions.filter(q => mathDone(r, q)).length : 0, c = mathComplete(s), all = mathKept(s).length;
@@ -374,6 +376,15 @@ function mathHome() {
     (make.length ? '<h2 class="math-sub">還沒做完的前幾天（選做）</h2>' + make.map(card).join('') : '') +
     (done.length ? '<details class="panel"><summary>做過的題組（' + done.length + ' 組，可看解說）</summary>' + done.map(r => { const s = mathSet(r.id); return s ? '<p>' + E(s.date) + '　' + (s.round > 1 ? '第 ' + s.round + ' 回合　' : '') + s.questions.filter(q => mathFirst(r, q)?.correct).length + '/' + mathKept(s).length + ' 第一次答對　' + btn('看解說', "mathReview('" + s.id + "')") + '</p>' : ''; }).join('') + '</details>' : '') +
     '</section>';
+}
+function mathTryName(set) { return String(set.note || '').replace(/^試做：/, '').replace(/新題型$/, ''); }
+function mathTryStart(id, i) { mathStart(id); mathUi.pos = i; mathUi.phase = mathTried(mathRun(id), mathSet(id).questions[i]) ? 'retry' : 'ask'; mathUi.last = null; mathUi.read = null; mathScreen(); }
+function mathTryHome(set) {
+  const r = mathRun(set.id), n = set.questions.filter(q => mathDone(r, q)).length, all = set.questions.length;
+  $('#app').innerHTML = '<section class="math-lab-home"><div class="panel math-hero"><small>試做</small><h1>🔬 ' + E(mathTryName(set)) + '</h1><p>一共 ' + all + ' 題，做了 ' + n + ' 題。</p>' +
+    (n < all ? btn((r ? '繼續做 →' : '從第 1 題開始 →'), "mathStart('" + set.id + "')", 'primary') : btn('看解說', "mathReview('" + set.id + "')", 'primary')) + '</div>' +
+    '<section class="panel"><b>想先看哪一題，直接點</b><div class="actions math-try">' + set.questions.map((q, i) => mathDone(r, q) ? '<button disabled>✓ ' + (i + 1) + '. ' + E(q.concept || q.unit) + '</button>' : btn((i + 1) + '. ' + E(q.concept || q.unit), "mathTryStart('" + set.id + "'," + i + ')')).join('') + '</div></section>' +
+    '<details class="panel"><summary>看孩子每天的排法（不是這次的新題）</summary><div class="actions">' + btn('跳到隔天', 'mathJump(1)') + btn('跳到 3 天後', 'mathJump(3)') + btn('看家長提醒', "page('archive')") + '</div></details></section>';
 }
 function mathReviewScreen() {
   const set = mathSet(mathUi.set);
